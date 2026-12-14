@@ -33,6 +33,11 @@ jobs:
       - name: Instal dependensi
         run: bun install --frozen-lockfile
 
+      - name: Konfigurasi GitHub Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
       - name: Bangun aplikasi produksi untuk GitHub Pages
         env:
           VITE_BASE_PATH: /${{ github.event.repository.name }}/
