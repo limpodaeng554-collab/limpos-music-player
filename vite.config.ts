@@ -58,6 +58,9 @@ export default defineConfig(() => {
         },
         workbox: {
           // Cache app shell assets only; NEVER auto-cache MP3 music files
+          cleanupOutdatedCaches: true,
+          skipWaiting: true,
+          clientsClaim: true,
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           globIgnores: ['**/music/**', '**/*.mp3'],
@@ -68,6 +71,7 @@ export default defineConfig(() => {
               handler: 'NetworkFirst',
               options: {
                 cacheName: 'limpo-catalog-cache',
+                networkTimeoutSeconds: 3,
                 expiration: {
                   maxEntries: 5,
                   maxAgeSeconds: 60 * 60 * 24,
@@ -122,7 +126,7 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
+          enabled: false,
           type: 'module',
         },
       }),

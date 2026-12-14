@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {Disc3} from 'lucide-react';
 import {resolveAssetUrl} from '../utils/catalog';
 
@@ -17,6 +17,10 @@ export const ArtworkImage: React.FC<ArtworkImageProps> = ({
 }) => {
   const [hasError, setHasError] = useState(false);
   const resolved = src ? resolveAssetUrl(src) : '';
+
+  useEffect(() => {
+    setHasError(false);
+  }, [src]);
 
   if (!resolved || hasError) {
     return (

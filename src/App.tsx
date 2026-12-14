@@ -1,4 +1,4 @@
-import React, {useCallback, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
   Compass,
   Disc3,
@@ -9,22 +9,32 @@ import {
   ListMusic,
   Menu,
   Music,
+  Play,
   RefreshCw,
   Search,
   Settings,
+  Share2,
   Tag,
   Users,
   X,
 } from 'lucide-react';
 import {AddToPlaylistModal} from './components/AddToPlaylistModal';
+import {ArtworkImage} from './components/ArtworkImage';
 import {BrandLogo} from './components/BrandLogo';
 import {OfflineIndicator} from './components/OfflineIndicator';
 import {PlayerBar} from './components/PlayerBar';
 import {PWAInstallButton} from './components/PWAInstallButton';
 import {QueueDrawer} from './components/QueueDrawer';
+import {ShareTrackModal} from './components/ShareTrackModal';
 import {AdminAuthProvider, useAdminAuth} from './context/AdminAuthContext';
 import {LibraryProvider, useLibrary} from './context/LibraryContext';
-import {PlayerProvider} from './context/PlayerContext';
+import {PlayerProvider, usePlayer} from './context/PlayerContext';
+import {
+  applyAppUpdate,
+  syncAudioPlaybackState,
+  usePWAUpdate,
+} from './utils/pwaUpdater';
+import {clearSharedTrackQueryParam, getSharedTrackIdFromUrl} from './utils/shareTrack';
 import {AdminGuidePage} from './pages/AdminGuidePage';
 import {AlbumPage} from './pages/AlbumPage';
 import {ArtisPage} from './pages/ArtisPage';
@@ -71,10 +81,53 @@ const AppShell: React.FC<{
   searchQuery: string;
   setSearchQuery: React.Dispatch<React.SetStateAction<string>>;
 }> = ({searchInputRef, nav, setNav, searchQuery, setSearchQuery}) => {
-  const {catalogLoading, catalogError, reloadCatalog, toast} = useLibrary();
+  const {
+    catalogLoading,
+    catalogError,
+    tracks,
+    trackMap,
+    reloadCatalog,
+    toast,
+    showToast,
+    shareTargetTrack,
+    openShareTrack,
+    closeShareTrack,
+  } = useLibrary();
+  const {cueTrack, playTrack, isPlaying} = usePlayer();
   const {session: adminSession, isFirebaseAdmin, firebaseUser} = useAdminAuth();
+  const pwaUpdate = usePWAUpdate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [playlistModalTrack, setPlaylistModalTrack] = useState<Track | null>(null);
+  const [incomingSharedTrack, setIncomingSharedTrack] = useState<Track | null>(null);
+  const handledShareParamRef = useRef(false);
+
+  useEffect(() => {
+    syncAudioPlaybackState(isPlaying);
+  }, [isPlaying]);
+
+  useEffect(() => {
+    if (catalogLoading || handledShareParamRef.current) return;
+    const sharedId = getSharedTrackIdFromUrl();
+    if (!sharedId) {
+      handledShareParamRef.current = true;
+      return;
+    }
+    if (tracks.length === 0) {
+      handledShareParamRef.current = true;
+      clearSharedTrackQueryParam();
+      return;
+    }
+    handledShareParamRef.current = true;
+    const found = trackMap.get(sharedId);
+    if (found) {
+      cueTrack(found, tracks);
+      setIncomingSharedTrack(found);
+      showToast(`Lagu yang dibagikan siap diputar: ${found.title}`);
+    } else {
+      showToast('Lagu dari tautan bagikan tidak ditemukan di katalog.');
+    }
+    clearSharedTrackQueryParam();
+  }, [catalogLoading, tracks, trackMap, cueTrack, showToast]);
 
   const navigateTo = useCallback(
     (page: PageId) => {
@@ -266,11 +319,19 @@ const AppShell: React.FC<{
           />
         );
       case 'admin':
-        return <AdminGuidePage />;
+        return <AdminGuidePage initialTab={nav.adminTab} />;
       case 'tentang':
         return <TentangPage onNavigate={navigateTo} />;
       case 'pengaturan':
-        return <PengaturanPage />;
+        return (
+          <PengaturanPage
+            onOpenBrandingSettings={() => {
+              setNav({page: 'admin', adminTab: 'branding'});
+              setMobileMenuOpen(false);
+              window.scrollTo({top: 0, behavior: 'smooth'});
+            }}
+          />
+        );
       default:
         return null;
     }
@@ -401,6 +462,77 @@ const AppShell: React.FC<{
 
         {/* Page Content */}
         <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 lg:py-8 pb-36 lg:pb-28 max-w-7xl w-full mx-auto">
+          {(pwaUpdate.needRefresh || pwaUpdate.pendingReload) && (
+            <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-emerald-500/35 bg-emerald-950/25 px-4 py-3.5">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-emerald-200">
+                  Pembaruan Aplikasi Tersedia
+                </p>
+                <p className="text-xs text-zinc-300 mt-0.5">
+                  {pwaUpdate.statusMessage ||
+                    'Versi terbaru aplikasi sudah siap diterapkan untuk semua perangkat terpasang.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void applyAppUpdate()}
+                className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 whitespace-nowrap shrink-0 self-start sm:self-center cursor-pointer"
+              >
+                <RefreshCw size={14} />
+                <span>Perbarui Sekarang</span>
+              </button>
+            </div>
+          )}
+          {incomingSharedTrack && (
+            <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-violet-500/35 bg-violet-950/20 p-4">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <ArtworkImage
+                  src={incomingSharedTrack.cover}
+                  alt={incomingSharedTrack.title}
+                  className="h-14 w-14 rounded-xl border border-white/10 shrink-0"
+                  iconSize={22}
+                />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-medium text-violet-300">Lagu yang Dibagikan</p>
+                  <h2 className="font-display text-base font-semibold text-white truncate">
+                    {incomingSharedTrack.title}
+                  </h2>
+                  <p className="text-xs text-zinc-400 truncate">
+                    {incomingSharedTrack.artist} · {incomingSharedTrack.album}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTrack(incomingSharedTrack, tracks);
+                    setIncomingSharedTrack(null);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-600 to-blue-600 px-4 py-2 text-xs font-semibold text-white hover:opacity-95 whitespace-nowrap cursor-pointer"
+                >
+                  <Play size={14} fill="currentColor" />
+                  <span>Putar Sekarang</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openShareTrack(incomingSharedTrack)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-zinc-200 hover:bg-white/[0.08] whitespace-nowrap cursor-pointer"
+                >
+                  <Share2 size={14} />
+                  <span>Bagikan</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIncomingSharedTrack(null)}
+                  className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-zinc-400 hover:text-white cursor-pointer"
+                  aria-label="Tutup banner lagu dibagikan"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            </div>
+          )}
           {renderPage()}
         </main>
       </div>
@@ -448,6 +580,9 @@ const AppShell: React.FC<{
         track={playlistModalTrack}
         onClose={() => setPlaylistModalTrack(null)}
       />
+
+      {/* Share Track Modal */}
+      <ShareTrackModal track={shareTargetTrack} onClose={closeShareTrack} />
 
       {/* Non-intrusive Action Toast */}
       {toast && (

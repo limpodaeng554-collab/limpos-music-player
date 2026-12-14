@@ -1,25 +1,40 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {
+  CheckCircle2,
   Download,
   HardDrive,
+  Image as ImageIcon,
   Palette,
+  RefreshCw,
   RotateCcw,
   ShieldCheck,
   Sliders,
   Smartphone,
   Upload,
 } from 'lucide-react';
+import {ArtworkImage} from '../components/ArtworkImage';
+import {useAdminAuth} from '../context/AdminAuthContext';
 import {useLibrary} from '../context/LibraryContext';
 import {usePlayer} from '../context/PlayerContext';
 import {ThemePreset} from '../types/music';
-import {APP_VERSION} from '../utils/catalog';
+import {APP_VERSION, resolveAssetUrl} from '../utils/catalog';
 import {getStorageUsage, requestPersistentStorage} from '../utils/indexedDb';
+import {
+  applyAppUpdate,
+  checkForAppUpdate,
+  usePWAUpdate,
+} from '../utils/pwaUpdater';
 import {PWAInstallButton} from '../components/PWAInstallButton';
 
-export const PengaturanPage: React.FC = () => {
+interface PengaturanPageProps {
+  onOpenBrandingSettings?: () => void;
+}
+
+export const PengaturanPage: React.FC<PengaturanPageProps> = ({onOpenBrandingSettings}) => {
   const {
     settings,
     updateAppSettings,
+    siteBranding,
     playlists,
     favoriteIds,
     history,
@@ -29,7 +44,9 @@ export const PengaturanPage: React.FC = () => {
     clearHistoryList,
     showToast,
   } = useLibrary();
+  const {isFirebaseAdmin} = useAdminAuth();
   const {volume, setVolume} = usePlayer();
+  const pwaUpdate = usePWAUpdate();
 
   const [storageInfo, setStorageInfo] = useState<{
     usageBytes: number | null;
@@ -124,10 +141,66 @@ export const PengaturanPage: React.FC = () => {
       <div>
         <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">Pengaturan</h1>
         <p className="mt-1 text-sm text-zinc-400">
-          Sesuaikan tampilan tema, perilaku pemutar audio, instalasi PWA, dan penyimpanan lokal
-          perangkat Anda.
+          Sesuaikan tampilan tema, banner, ikon, perilaku pemutar audio, instalasi PWA, dan
+          penyimpanan lokal perangkat Anda.
         </p>
       </div>
+
+      {/* Site Banner, Icon & Branding Summary */}
+      <section className="rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <ImageIcon size={19} className="text-violet-400" />
+            <div>
+              <h2 className="font-display text-lg font-semibold text-white">
+                Pengaturan Banner, Ikon &amp; Identitas Situs
+              </h2>
+              <p className="text-xs text-zinc-400">
+                Dikelola oleh Administrator untuk tampilan beranda dan identitas aplikasi publik.
+              </p>
+            </div>
+          </div>
+          {onOpenBrandingSettings && (
+            <button
+              type="button"
+              onClick={onOpenBrandingSettings}
+              className="inline-flex items-center gap-2 rounded-xl border border-violet-500/40 bg-violet-600/20 px-4 py-2 text-xs font-semibold text-violet-200 hover:bg-violet-600/30 whitespace-nowrap shrink-0 self-start sm:self-auto cursor-pointer"
+            >
+              <span>
+                {isFirebaseAdmin
+                  ? 'Kelola Banner, Ikon & Lainnya'
+                  : 'Masuk Admin untuk Mengubah'}
+              </span>
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center rounded-xl border border-white/[0.06] bg-[#09090B] p-4">
+          <div className="sm:col-span-5 relative h-24 overflow-hidden rounded-lg border border-white/10">
+            <ArtworkImage
+              src={siteBranding.bannerUrl}
+              alt={siteBranding.siteName}
+              className="h-full w-full object-cover"
+              iconSize={24}
+            />
+          </div>
+          <div className="sm:col-span-7 flex items-center gap-3.5 min-w-0">
+            <img
+              src={
+                (siteBranding.iconUrl && resolveAssetUrl(siteBranding.iconUrl)) || './icon.svg'
+              }
+              alt={`Ikon ${siteBranding.siteName}`}
+              referrerPolicy="no-referrer"
+              className="h-12 w-12 rounded-xl object-cover border border-white/15 bg-[#140E26] shrink-0"
+            />
+            <div className="min-w-0 space-y-1">
+              <p className="text-sm font-semibold text-white truncate">{siteBranding.siteName}</p>
+              <p className="text-xs text-zinc-400 truncate">{siteBranding.libraryName}</p>
+              <p className="text-[11px] text-zinc-500 truncate">{siteBranding.heroTitle}</p>
+            </div>
+          </div>
+        </div>
+      </section>
 
       {/* Theme Selection */}
       <section className="rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] p-6 space-y-4">
@@ -238,21 +311,64 @@ export const PengaturanPage: React.FC = () => {
         </div>
       </section>
 
-      {/* PWA Install */}
+      {/* PWA Install & Auto-Update */}
       <section className="rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] p-6 space-y-4">
         <div className="flex items-center gap-2.5">
           <Smartphone size={19} className="text-violet-400" />
           <h2 className="font-display text-lg font-semibold text-white">
-            Aplikasi Web Progresif (PWA)
+            Aplikasi Web Progresif (PWA) &amp; Pembaruan Otomatis
           </h2>
         </div>
         <p className="text-xs text-zinc-400 leading-relaxed">
-          Pasang LIMPO&apos;S MUSIC PLAYER ke layar utama ponsel atau desktop Anda. Service Worker
-          hanya menyimpan aset antarmuka aplikasi (bukan seluruh file MP3) agar ruang penyimpanan
-          perangkat tetap hemat.
+          Pasang LIMPO&apos;S MUSIC PLAYER ke layar utama ponsel atau desktop Anda. Aplikasi
+          secara otomatis memeriksa pembaruan tampilan, menyinkronkan katalog lagu dan banner secara
+          real-time, serta membersihkan cache versi lama agar seluruh perangkat terpasang selalu
+          seragam.
         </p>
+
         <div>
           <PWAInstallButton variant="settings" />
+        </div>
+
+        <div className="rounded-xl border border-white/[0.07] bg-[#09090B] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1 min-w-0">
+            <div className="flex items-center gap-2 text-xs font-semibold text-emerald-400">
+              <CheckCircle2 size={14} />
+              <span>Pembaruan Otomatis &amp; Sinkronisasi Langsung Aktif</span>
+            </div>
+            <p className="text-xs text-zinc-400">
+              {pwaUpdate.statusMessage ||
+                'Perubahan lagu, banner, ikon, dan pembaruan aplikasi otomatis diterapkan saat tersedia.'}
+            </p>
+            <p className="text-[11px] text-zinc-500 font-mono-tabular">
+              Versi Aplikasi: v{APP_VERSION}
+              {pwaUpdate.lastCheckedAt
+                ? ` · Terakhir diperiksa ${new Date(pwaUpdate.lastCheckedAt).toLocaleTimeString('id-ID')}`
+                : ''}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {(pwaUpdate.needRefresh || pwaUpdate.pendingReload) && (
+              <button
+                type="button"
+                onClick={() => void applyAppUpdate()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <RefreshCw size={14} />
+                <span>Terapkan Pembaruan</span>
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={pwaUpdate.checking}
+              onClick={() => void checkForAppUpdate()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-violet-500/40 bg-violet-600/15 px-4 py-2 text-xs font-semibold text-violet-200 hover:bg-violet-600/25 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <RefreshCw size={14} className={pwaUpdate.checking ? 'animate-spin' : ''} />
+              <span>{pwaUpdate.checking ? 'Memeriksa...' : 'Periksa Pembaruan'}</span>
+            </button>
+          </div>
         </div>
       </section>
 
@@ -405,7 +521,7 @@ export const PengaturanPage: React.FC = () => {
       </section>
 
       <p className="text-xs text-zinc-500 font-mono-tabular">
-        LIMPO&apos;S MUSIC PLAYER · Versi {APP_VERSION} · Shared Music Library Zero-Cost Edition
+        {siteBranding.siteName} · Versi {APP_VERSION} · {siteBranding.footerNote}
       </p>
     </div>
   );

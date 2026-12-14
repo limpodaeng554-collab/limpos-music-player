@@ -115,13 +115,45 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidSiteBranding(data, settingId) {
+      return data.keys().hasAll([
+          'id', 'siteName', 'libraryName', 'heroKicker', 'heroTitle', 'heroSubtitle',
+          'bannerUrl', 'accentTheme', 'showFeaturedSection', 'showRecommendedPlaylists',
+          'footerNote', 'updatedByUid', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'siteName', 'libraryName', 'heroKicker', 'heroTitle', 'heroSubtitle',
+          'bannerUrl', 'bannerPublicId', 'iconUrl', 'iconPublicId',
+          'accentTheme', 'showFeaturedSection', 'showRecommendedPlaylists',
+          'footerNote', 'updatedByUid', 'updatedAt'
+        ]) &&
+        data.id is string &&
+        data.id == settingId &&
+        settingId == 'branding' &&
+        isValidId(data.id) &&
+        data.siteName is string && data.siteName.size() >= 1 && data.siteName.size() <= 80 &&
+        data.libraryName is string && data.libraryName.size() >= 1 && data.libraryName.size() <= 100 &&
+        data.heroKicker is string && data.heroKicker.size() >= 1 && data.heroKicker.size() <= 100 &&
+        data.heroTitle is string && data.heroTitle.size() >= 1 && data.heroTitle.size() <= 160 &&
+        data.heroSubtitle is string && data.heroSubtitle.size() >= 1 && data.heroSubtitle.size() <= 400 &&
+        isSafeAudioOrCoverUrl(data.bannerUrl) &&
+        (!('bannerPublicId' in data) || isValidCloudinaryPublicId(data.bannerPublicId)) &&
+        (!('iconUrl' in data) || isSafeAudioOrCoverUrl(data.iconUrl)) &&
+        (!('iconPublicId' in data) || isValidCloudinaryPublicId(data.iconPublicId)) &&
+        data.accentTheme in ['obsidian-violet', 'midnight-electric', 'oled-pure'] &&
+        data.showFeaturedSection is bool &&
+        data.showRecommendedPlaylists is bool &&
+        data.footerNote is string && data.footerNote.size() >= 1 && data.footerNote.size() <= 200 &&
+        data.updatedByUid is string &&
+        isValidId(data.updatedByUid) &&
+        data.updatedAt is timestamp;
+    }
+
     // --- Collection: /catalog_tracks/{trackId} ---
     match /catalog_tracks/{trackId} {
-      // Public non-PII tracks: get requires valid ID & public visibility; list strictly checks resource.data
       allow get: if isValidId(trackId) && resource != null && existing().visibility == 'public';
       allow list: if existing().visibility == 'public';
 
-      // Create: Admin terverifikasi saja, strict timestamps & identity match
       allow create: if isVerifiedUser() &&
         isValidId(trackId) &&
         isValidCatalogTrack(incoming(), trackId) &&
@@ -130,7 +162,6 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         isAdmin();
 
-      // Update: Validation blueprint wraps update, immutable audit fields, action-based hasOnly
       allow update: if isVerifiedUser() &&
         isValidId(trackId) &&
         isValidCatalogTrack(incoming(), trackId) &&
@@ -147,17 +178,14 @@ service cloud.firestore {
           ])
         );
 
-      // Delete: Admin terverifikasi saja
       allow delete: if isVerifiedUser() && isValidId(trackId) && isAdmin();
     }
 
     // --- Collection: /admins/{uid} ---
     match /admins/{uid} {
-      // PII Isolated: no list queries allowed; only owner or bootstrap admin can get
       allow get: if isVerifiedUser() && isValidId(uid) && (isOwner(uid) || isBootstrapAdmin());
       allow list: if false;
 
-      // Only bootstrap admin can provision/update/remove admin records (no self-assigned roles)
       allow create: if isBootstrapAdmin() &&
         isValidId(uid) &&
         isValidAdminUser(incoming(), uid) &&
@@ -173,6 +201,35 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'role', 'updatedAt']);
 
       allow delete: if isBootstrapAdmin() && isValidId(uid);
+    }
+
+    // --- Collection: /site_settings/{settingId} ---
+    match /site_settings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'branding';
+      allow list: if false;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(settingId) &&
+        isValidSiteBranding(incoming(), settingId) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+
+      allow update: if isVerifiedUser() &&
+        isValidId(settingId) &&
+        isValidSiteBranding(incoming(), settingId) &&
+        incoming().id == existing().id &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'siteName', 'libraryName', 'heroKicker', 'heroTitle', 'heroSubtitle',
+          'bannerUrl', 'bannerPublicId', 'iconUrl', 'iconPublicId',
+          'accentTheme', 'showFeaturedSection', 'showRecommendedPlaylists',
+          'footerNote', 'updatedByUid', 'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser() && isValidId(settingId) && settingId == 'branding' && isAdmin();
     }
   }
 }

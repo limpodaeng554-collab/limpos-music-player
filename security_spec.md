@@ -8,6 +8,7 @@
 4. **Path & ID Integrity**: Semua ID dokumen (`trackId`, `uid`) divalidasi dengan `isValidId()`, maksimal 128 karakter alfanumerik/`_`/`-`, dan `incoming().id == trackId` pada `/catalog_tracks/{trackId}`.
 5. **Immutable Audit & Safe URLs**: `createdByUid` dan `createdAt` tidak dapat diubah saat `update`. `createdAt == request.time` pada `create` dan `updatedAt == request.time` pada `create` maupun `update`. `audioUrl` dan `cover` harus berada dalam batas ukuran (1..1000 karakter) dan cocok dengan jalur relatif aman (`music/...` atau `covers/...`) atau URL `https://`.
 6. **Scoped List Enforcement**: `allow list` pada `/catalog_tracks` mewajibkan `resource.data.visibility == 'public'` agar tidak ada pembacaan tanpa kondisi.
+7. **Public Branding Single-Doc Gate**: `/site_settings/{settingId}` hanya mengizinkan `get` pada dokumen `'branding'` (`list` diblokir total), berisi data non-PII (nama situs, banner, ikon, preferensi tampilan), dan hanya dapat ditulis/diubah/direset oleh Administrator terverifikasi dengan stempel waktu `request.time` dan validasi URL aman.
 
 ## 2. The "Dirty Dozen" Payloads (12 Uji Penetrasi Keamanan)
 

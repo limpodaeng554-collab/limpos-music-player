@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   AlertCircle,
   Check,
@@ -10,25 +10,36 @@ import {
   FolderGit2,
   Image as ImageIcon,
   KeyRound,
+  LayoutTemplate,
   Loader2,
   LogOut,
   Mail,
   Music,
   Plus,
   RefreshCw,
+  RotateCcw,
+  Search,
   ShieldCheck,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
+import {ArtworkImage} from '../components/ArtworkImage';
 import {useAdminAuth} from '../context/AdminAuthContext';
 import {useLibrary} from '../context/LibraryContext';
 import {BOOTSTRAP_ADMIN_EMAIL} from '../firebase';
-import {Track} from '../types/music';
-import {formatDuration, isSafeAssetUrl} from '../utils/catalog';
+import {SiteBranding, ThemePreset, Track} from '../types/music';
+import {formatDuration, isSafeAssetUrl, resolveAssetUrl} from '../utils/catalog';
 import {
+  DEFAULT_SITE_BRANDING,
+  resetSiteBranding,
+  saveSiteBranding,
+} from '../utils/firebaseBranding';
+import {
+  clearFeaturedFirestoreTracks,
   deleteTrackFromFirestore,
   formatAdminFirestoreError,
+  resetUploadedFirestoreTracks,
   saveTrackToFirestore,
 } from '../utils/firebaseCatalog';
 import {
@@ -38,6 +49,7 @@ import {
   uploadAssetToGitHubRepo,
 } from '../utils/githubAdmin';
 import {
+  CloudinaryUploadProgress,
   formatBytesCompact,
   getCloudinaryFrontendConfig,
   MAX_CLOUDINARY_AUDIO_BYTES,
@@ -51,14 +63,20 @@ type StorageMode = 'local' | 'github-release' | 'internet-archive' | 'external-u
 type EmailAuthMode = 'google' | 'password';
 type UploadDestination = 'cloudinary' | 'github';
 
-export const AdminGuidePage: React.FC = () => {
+interface AdminGuidePageProps {
+  initialTab?: 'tracks' | 'branding';
+}
+
+export const AdminGuidePage: React.FC<AdminGuidePageProps> = ({initialTab}) => {
   const {
     catalog,
     tracks,
     firestoreTracks,
     firestoreTrackIds,
     catalogWarnings,
+    siteBranding,
     reloadCatalog,
+    reloadBranding,
     showToast,
   } = useLibrary();
 
@@ -86,20 +104,88 @@ export const AdminGuidePage: React.FC = () => {
   const [emailInput, setEmailInput] = useState(BOOTSTRAP_ADMIN_EMAIL);
   const [passwordInput, setPasswordInput] = useState('');
 
+  // Admin Dashboard Active Tab
+  const [activeAdminTab, setActiveAdminTab] = useState<'tracks' | 'branding'>(
+    initialTab || 'tracks',
+  );
+
+  useEffect(() => {
+    if (initialTab) {
+      setActiveAdminTab(initialTab);
+    }
+  }, [initialTab]);
+
   // Firestore Admin CRUD & Cloudinary Unsigned State
   const cloudinaryConfig = useMemo(() => getCloudinaryFrontendConfig(), []);
   const [uploadDestination, setUploadDestination] = useState<UploadDestination>('cloudinary');
 
+  const formSectionRef = useRef<HTMLFormElement>(null);
   const [savingFirestore, setSavingFirestore] = useState(false);
   const [firestoreActionError, setFirestoreActionError] = useState<string | null>(null);
   const [firestoreSuccessMsg, setFirestoreSuccessMsg] = useState<string | null>(null);
   const [editingFirestoreId, setEditingFirestoreId] = useState<string | null>(null);
   const [editingSourceTrack, setEditingSourceTrack] = useState<Track | null>(null);
   const [confirmDeleteCloudId, setConfirmDeleteCloudId] = useState<string | null>(null);
+  const [confirmResetUploadedTracks, setConfirmResetUploadedTracks] = useState(false);
+  const [confirmClearFeatured, setConfirmClearFeatured] = useState(false);
+  const [resetTracksProgress, setResetTracksProgress] = useState<{
+    percent: number;
+    processed: number;
+    total: number;
+  } | null>(null);
+  const [catalogListTab, setCatalogListTab] = useState<'firestore' | 'all'>('firestore');
+  const [catalogSearchQuery, setCatalogSearchQuery] = useState('');
 
-  // Upload progress percentages
-  const [audioUploadProgress, setAudioUploadProgress] = useState<number | null>(null);
-  const [coverUploadProgress, setCoverUploadProgress] = useState<number | null>(null);
+  // Upload progress percentages & byte telemetry
+  const [audioUploadProgress, setAudioUploadProgress] = useState<CloudinaryUploadProgress | null>(
+    null,
+  );
+  const [coverUploadProgress, setCoverUploadProgress] = useState<CloudinaryUploadProgress | null>(
+    null,
+  );
+  const [uploadStageLabel, setUploadStageLabel] = useState<string | null>(null);
+
+  // Site Branding Settings (Banner, Icon & Other Site Preferences)
+  const bannerInputRef = useRef<HTMLInputElement>(null);
+  const iconInputRef = useRef<HTMLInputElement>(null);
+  const [brandingDraft, setBrandingDraft] = useState<SiteBranding>(siteBranding);
+  const [bannerFile, setBannerFile] = useState<File | null>(null);
+  const [bannerPreviewUrl, setBannerPreviewUrl] = useState<string | null>(null);
+  const [iconFile, setIconFile] = useState<File | null>(null);
+  const [iconPreviewUrl, setIconPreviewUrl] = useState<string | null>(null);
+  const [bannerUploadProgress, setBannerUploadProgress] =
+    useState<CloudinaryUploadProgress | null>(null);
+  const [iconUploadProgress, setIconUploadProgress] =
+    useState<CloudinaryUploadProgress | null>(null);
+  const [brandingStageLabel, setBrandingStageLabel] = useState<string | null>(null);
+  const [savingBranding, setSavingBranding] = useState(false);
+  const [brandingError, setBrandingError] = useState<string | null>(null);
+  const [brandingSuccess, setBrandingSuccess] = useState<string | null>(null);
+  const [confirmResetBranding, setConfirmResetBranding] = useState(false);
+
+  useEffect(() => {
+    setBrandingDraft(siteBranding);
+  }, [siteBranding]);
+
+  useEffect(() => {
+    if (!bannerFile) {
+      setBannerPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(bannerFile);
+    setBannerPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [bannerFile]);
+
+  useEffect(() => {
+    if (!iconFile) {
+      setIconPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(iconFile);
+    setIconPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [iconFile]);
 
   // GitHub Login Form State (never hardcoded token, never persisted to localStorage)
   const [repoInput, setRepoInput] = useState('limpodaeng554-collab/limpos-music-player');
@@ -115,6 +201,8 @@ export const AdminGuidePage: React.FC = () => {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   // Direct Upload files (Cloudinary Free primary or GitHub repo fallback)
+  const mp3InputRef = useRef<HTMLInputElement>(null);
+  const coverInputRef = useRef<HTMLInputElement>(null);
   const [mp3File, setMp3File] = useState<File | null>(null);
   const [coverUploadFile, setCoverUploadFile] = useState<File | null>(null);
   const [coverPreviewUrl, setCoverPreviewUrl] = useState<string | null>(null);
@@ -288,6 +376,8 @@ export const AdminGuidePage: React.FC = () => {
     }
     setFirestoreActionError(null);
     setFirestoreSuccessMsg(null);
+    formSectionRef.current?.scrollIntoView({behavior: 'smooth', block: 'start'});
+    showToast(`Mode Update aktif untuk "${t.title}". Ganti cover, MP3, atau metadata lalu simpan.`);
   };
 
   const handleCancelEdit = () => {
@@ -298,6 +388,13 @@ export const AdminGuidePage: React.FC = () => {
     setId(`limpo-${String(tracks.length + 1).padStart(3, '0')}`);
     setFirestoreActionError(null);
     setFirestoreSuccessMsg(null);
+  };
+
+  const handleResetCoverToDefault = () => {
+    setCoverUploadFile(null);
+    setCoverFile('senja-elektrik.jpg');
+    setEditingSourceTrack((prev) => (prev ? {...prev, coverPublicId: undefined} : null));
+    showToast('Cover diatur ke sampul bawaan (senja-elektrik.jpg). Simpan perubahan untuk menerapkan.');
   };
 
   const handleSelectMp3File = (file: File | null) => {
@@ -312,6 +409,7 @@ export const AdminGuidePage: React.FC = () => {
     if (validationError) {
       setMp3File(null);
       setFirestoreActionError(validationError);
+      showToast(validationError);
       return;
     }
 
@@ -327,11 +425,19 @@ export const AdminGuidePage: React.FC = () => {
       .replace(/\b\w/g, (c) => c.toUpperCase());
 
     setAudioFile(file.name);
-    if (title === 'Judul Lagu Baru' && readableTitle) {
+    if ((title === 'Judul Lagu Baru' || !editingFirestoreId) && readableTitle) {
       setTitle(readableTitle);
     }
-    if ((id === 'limpo-009' || id.startsWith('limpo-')) && cleanSlug && !editingFirestoreId) {
-      setId(cleanSlug.slice(0, 64));
+    if (!editingFirestoreId && cleanSlug) {
+      const existingIds = new Set(tracks.map((t) => t.id));
+      const baseId = cleanSlug.slice(0, 56);
+      let candidate = baseId;
+      let suffix = 2;
+      while (existingIds.has(candidate)) {
+        candidate = `${baseId}-${suffix}`;
+        suffix += 1;
+      }
+      setId(candidate);
     }
 
     // Detect MP3 audio duration locally in browser
@@ -360,11 +466,17 @@ export const AdminGuidePage: React.FC = () => {
     if (validationError) {
       setCoverUploadFile(null);
       setFirestoreActionError(validationError);
+      showToast(validationError);
       return;
     }
 
     setCoverUploadFile(file);
     setCoverFile(file.name);
+  };
+
+  const reportUploadError = (message: string) => {
+    setFirestoreActionError(message);
+    showToast(message);
   };
 
   const handleSaveToFirestore = async (e: React.FormEvent) => {
@@ -374,11 +486,51 @@ export const AdminGuidePage: React.FC = () => {
     setFirestoreActionError(null);
     setFirestoreSuccessMsg(null);
 
+    if (!title.trim()) {
+      reportUploadError('Judul lagu wajib diisi.');
+      return;
+    }
+    if (!artist.trim()) {
+      reportUploadError('Nama artis wajib diisi.');
+      return;
+    }
+    if (!album.trim()) {
+      reportUploadError('Nama album wajib diisi.');
+      return;
+    }
+    if (!genre.trim()) {
+      reportUploadError('Genre lagu wajib diisi.');
+      return;
+    }
+    if (!Number.isFinite(Number(duration)) || Number(duration) < 1) {
+      reportUploadError('Durasi lagu harus berupa angka detik minimal 1.');
+      return;
+    }
+    const numericYear = Number(year);
+    if (!Number.isFinite(numericYear) || numericYear < 1900 || numericYear > 2100) {
+      reportUploadError('Tahun rilis harus antara 1900 hingga 2100.');
+      return;
+    }
+    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(id.trim())) {
+      reportUploadError('ID unik lagu hanya boleh berisi huruf, angka, tanda hubung (-), atau garis bawah (_).');
+      return;
+    }
+
     const hasLocalFiles = Boolean(mp3File || coverUploadFile);
+
+    if (
+      uploadDestination === 'cloudinary' &&
+      !editingFirestoreId &&
+      !mp3File &&
+      trackEntryObject.audioUrl.endsWith('/lagu-baru.mp3')
+    ) {
+      reportUploadError('Pilih file MP3 dari perangkat Anda terlebih dahulu sebelum menekan Unggah.');
+      return;
+    }
 
     if (hasLocalFiles && uploadDestination === 'cloudinary') {
       if (!cloudinaryConfig.configured) {
-        setFirestoreActionError(
+        reportUploadError(
           'Konfigurasi Cloudinary Free (VITE_CLOUDINARY_CLOUD_NAME dan VITE_CLOUDINARY_UPLOAD_PRESET) belum diisi di GitHub Repository Variables / environment variables.',
         );
         return;
@@ -387,15 +539,26 @@ export const AdminGuidePage: React.FC = () => {
 
     if (hasLocalFiles && uploadDestination === 'github' && !session) {
       setShowInlineGitHubConnect(true);
-      setFirestoreActionError(
+      reportUploadError(
         'Masukkan GitHub Personal Access Token di bawah untuk mengunggah file ke repositori GitHub, atau pilih tujuan Cloudinary Free.',
       );
       return;
     }
 
     setSavingFirestore(true);
-    setAudioUploadProgress(mp3File ? 0 : null);
-    setCoverUploadProgress(coverUploadFile ? 0 : null);
+    setAudioUploadProgress(
+      mp3File ? {percent: 0, loadedBytes: 0, totalBytes: mp3File.size} : null,
+    );
+    setCoverUploadProgress(
+      coverUploadFile ? {percent: 0, loadedBytes: 0, totalBytes: coverUploadFile.size} : null,
+    );
+    setUploadStageLabel(
+      mp3File
+        ? 'Mengunggah file MP3...'
+        : coverUploadFile
+          ? 'Mengunggah gambar cover...'
+          : 'Menyimpan metadata lagu ke Firestore...',
+    );
 
     try {
       let finalAudioUrl = trackEntryObject.audioUrl;
@@ -407,8 +570,9 @@ export const AdminGuidePage: React.FC = () => {
 
       if (hasLocalFiles && uploadDestination === 'cloudinary') {
         if (mp3File) {
-          const audioRes = await uploadToCloudinaryUnsigned(mp3File, 'video', (pct) =>
-            setAudioUploadProgress(pct),
+          setUploadStageLabel('Mengunggah MP3 ke Cloudinary...');
+          const audioRes = await uploadToCloudinaryUnsigned(mp3File, 'video', (progress) =>
+            setAudioUploadProgress(progress),
           );
           if (editingSourceTrack?.audioPublicId && editingSourceTrack.audioPublicId !== audioRes.publicId) {
             replacedCloudinaryAssets.push({
@@ -420,8 +584,9 @@ export const AdminGuidePage: React.FC = () => {
           finalAudioPublicId = audioRes.publicId;
         }
         if (coverUploadFile) {
-          const coverRes = await uploadToCloudinaryUnsigned(coverUploadFile, 'image', (pct) =>
-            setCoverUploadProgress(pct),
+          setUploadStageLabel('Mengunggah Cover Album ke Cloudinary...');
+          const coverRes = await uploadToCloudinaryUnsigned(coverUploadFile, 'image', (progress) =>
+            setCoverUploadProgress(progress),
           );
           if (editingSourceTrack?.coverPublicId && editingSourceTrack.coverPublicId !== coverRes.publicId) {
             replacedCloudinaryAssets.push({
@@ -434,19 +599,34 @@ export const AdminGuidePage: React.FC = () => {
         }
       } else if (hasLocalFiles && uploadDestination === 'github' && session) {
         if (mp3File) {
-          setAudioUploadProgress(35);
-          const relMusic = await uploadAssetToGitHubRepo(session, 'music', mp3File);
+          setUploadStageLabel('Mengunggah MP3 ke Repositori GitHub...');
+          const relMusic = await uploadAssetToGitHubRepo(session, 'music', mp3File, (pct) =>
+            setAudioUploadProgress({
+              percent: pct,
+              loadedBytes: Math.round((pct / 100) * mp3File.size),
+              totalBytes: mp3File.size,
+            }),
+          );
           finalAudioUrl = buildJsDelivrAssetUrl(session, relMusic);
-          setAudioUploadProgress(100);
         }
         if (coverUploadFile) {
-          setCoverUploadProgress(35);
-          const relCover = await uploadAssetToGitHubRepo(session, 'covers', coverUploadFile);
+          setUploadStageLabel('Mengunggah Cover ke Repositori GitHub...');
+          const relCover = await uploadAssetToGitHubRepo(
+            session,
+            'covers',
+            coverUploadFile,
+            (pct) =>
+              setCoverUploadProgress({
+                percent: pct,
+                loadedBytes: Math.round((pct / 100) * coverUploadFile.size),
+                totalBytes: coverUploadFile.size,
+              }),
+          );
           finalCoverUrl = buildJsDelivrAssetUrl(session, relCover);
-          setCoverUploadProgress(100);
         }
       }
 
+      setUploadStageLabel('Menyimpan lagu & cover ke Cloud Firestore...');
       const trackPayload: Track = {
         ...trackEntryObject,
         audioUrl: finalAudioUrl,
@@ -455,9 +635,7 @@ export const AdminGuidePage: React.FC = () => {
         coverPublicId: finalCoverPublicId,
       };
 
-      const isUpdate =
-        Boolean(editingFirestoreId && editingFirestoreId === trackPayload.id) ||
-        firestoreTrackIds.has(trackPayload.id);
+      const isUpdate = firestoreTrackIds.has(trackPayload.id);
       await saveTrackToFirestore(trackPayload, isUpdate);
 
       // Inform Admin about manual Cloudinary cleanup if existing Cloudinary assets were replaced
@@ -485,11 +663,12 @@ export const AdminGuidePage: React.FC = () => {
 
       await reloadCatalog();
     } catch (err) {
-      setFirestoreActionError(formatAdminFirestoreError(err));
+      reportUploadError(formatAdminFirestoreError(err));
     } finally {
       setSavingFirestore(false);
       setAudioUploadProgress(null);
       setCoverUploadProgress(null);
+      setUploadStageLabel(null);
     }
   };
 
@@ -522,6 +701,91 @@ export const AdminGuidePage: React.FC = () => {
       setFirestoreActionError(formatAdminFirestoreError(err));
     } finally {
       setSavingFirestore(false);
+    }
+  };
+
+  const handleResetAllUploadedTracks = async () => {
+    if (!isFirebaseAdmin || savingFirestore || publishing) return;
+    setSavingFirestore(true);
+    setFirestoreActionError(null);
+    setFirestoreSuccessMsg(null);
+    setResetTracksProgress({
+      percent: 0,
+      processed: 0,
+      total: firestoreTracks.length,
+    });
+    setUploadStageLabel('Mereset semua data lagu ter-upload di Cloud Firestore...');
+
+    try {
+      const result = await resetUploadedFirestoreTracks((percent, processed, total) => {
+        setResetTracksProgress({percent, processed, total});
+      });
+
+      setConfirmResetUploadedTracks(false);
+      setConfirmDeleteCloudId(null);
+      setEditingFirestoreId(null);
+      setEditingSourceTrack(null);
+      setMp3File(null);
+      setCoverUploadFile(null);
+
+      await reloadCatalog();
+
+      if (result.deletedCount === 0) {
+        const emptyMsg = 'Tidak ada data lagu ter-upload di Cloud Firestore yang perlu direset.';
+        setFirestoreSuccessMsg(emptyMsg);
+        showToast(emptyMsg);
+      } else {
+        const previewIds = result.cloudinaryPublicIds.slice(0, 4).join(', ');
+        const extraCount =
+          result.cloudinaryPublicIds.length > 4
+            ? ` (+${result.cloudinaryPublicIds.length - 4} lainnya)`
+            : '';
+        const cloudNote =
+          result.cloudinaryPublicIds.length > 0
+            ? ` Catatan: ${result.cloudinaryPublicIds.length} aset media lama di Cloudinary (${previewIds}${extraCount}) tetap perlu dihapus manual di Cloudinary Media Library karena mode Unsigned Upload tanpa backend.`
+            : '';
+        const successMsg = `Berhasil mereset ${result.deletedCount} data lagu ter-upload dari Cloud Firestore. Katalog kini kembali ke lagu bawaan.${cloudNote}`;
+        setFirestoreSuccessMsg(successMsg);
+        showToast(`Berhasil mereset ${result.deletedCount} data lagu ter-upload.`);
+      }
+    } catch (err) {
+      setFirestoreActionError(formatAdminFirestoreError(err));
+    } finally {
+      setSavingFirestore(false);
+      setResetTracksProgress(null);
+      setUploadStageLabel(null);
+    }
+  };
+
+  const featuredFirestoreCount = useMemo(
+    () => firestoreTracks.filter((t) => t.featured).length,
+    [firestoreTracks],
+  );
+
+  const handleClearAllFeaturedTracks = async () => {
+    if (!isFirebaseAdmin || savingFirestore || publishing) return;
+    setSavingFirestore(true);
+    setFirestoreActionError(null);
+    setFirestoreSuccessMsg(null);
+    setUploadStageLabel('Menghapus seluruh lagu dari Musik Unggulan...');
+    try {
+      const updatedCount = await clearFeaturedFirestoreTracks();
+      setConfirmClearFeatured(false);
+      await reloadCatalog();
+      if (updatedCount === 0) {
+        const msg = 'Tidak ada lagu unggulan aktif di Cloud Firestore.';
+        setFirestoreSuccessMsg(msg);
+        showToast(msg);
+      } else {
+        const msg = `${updatedCount} lagu berhasil dihapus dari daftar Musik Unggulan Beranda.`;
+        setFirestoreSuccessMsg(msg);
+        showToast(msg);
+      }
+    } catch (err) {
+      setFirestoreActionError(formatAdminFirestoreError(err));
+    } finally {
+      setSavingFirestore(false);
+      setUploadStageLabel(null);
     }
   };
 
@@ -645,6 +909,251 @@ export const AdminGuidePage: React.FC = () => {
       );
     } finally {
       setPublishing(false);
+    }
+  };
+
+  const overallUploadProgress = useMemo(() => {
+    if (!savingFirestore) return null;
+    const totalBytes = (mp3File?.size || 0) + (coverUploadFile?.size || 0);
+    if (totalBytes <= 0) {
+      return {
+        percent: uploadStageLabel?.toLowerCase().includes('firestore') ? 85 : 50,
+        loadedBytes: 0,
+        totalBytes: 0,
+      };
+    }
+    const audioLoaded = mp3File
+      ? (audioUploadProgress?.loadedBytes ?? 0)
+      : 0;
+    const coverLoaded = coverUploadFile
+      ? (coverUploadProgress?.loadedBytes ?? 0)
+      : 0;
+    const loadedBytes = Math.min(totalBytes, audioLoaded + coverLoaded);
+    // Reserve final 4% for writing metadata to Firestore
+    const transferRatio = loadedBytes / totalBytes;
+    const isSavingFirestoreStage = uploadStageLabel?.toLowerCase().includes('firestore');
+    const percent = isSavingFirestoreStage
+      ? 98
+      : Math.min(96, Math.round(transferRatio * 96));
+    return {percent, loadedBytes, totalBytes};
+  }, [savingFirestore, mp3File, coverUploadFile, audioUploadProgress, coverUploadProgress, uploadStageLabel]);
+
+  const filteredManageTracks = useMemo(() => {
+    const source = catalogListTab === 'firestore' ? firestoreTracks : tracks;
+    const q = catalogSearchQuery.trim().toLowerCase();
+    if (!q) return source;
+    return source.filter(
+      (t) =>
+        t.title.toLowerCase().includes(q) ||
+        t.artist.toLowerCase().includes(q) ||
+        t.album.toLowerCase().includes(q) ||
+        t.id.toLowerCase().includes(q),
+    );
+  }, [catalogListTab, firestoreTracks, tracks, catalogSearchQuery]);
+
+  const overallBrandingProgress = useMemo(() => {
+    if (!savingBranding) return null;
+    const totalBytes = (bannerFile?.size || 0) + (iconFile?.size || 0);
+    if (totalBytes <= 0) {
+      return {
+        percent: brandingStageLabel?.toLowerCase().includes('firestore') ? 90 : 50,
+        loadedBytes: 0,
+        totalBytes: 0,
+      };
+    }
+    const bannerLoaded = bannerFile ? (bannerUploadProgress?.loadedBytes ?? 0) : 0;
+    const iconLoaded = iconFile ? (iconUploadProgress?.loadedBytes ?? 0) : 0;
+    const loadedBytes = Math.min(totalBytes, bannerLoaded + iconLoaded);
+    const isSavingFirestoreStage = brandingStageLabel?.toLowerCase().includes('firestore');
+    const percent = isSavingFirestoreStage
+      ? 98
+      : Math.min(96, Math.round((loadedBytes / totalBytes) * 96));
+    return {percent, loadedBytes, totalBytes};
+  }, [
+    savingBranding,
+    bannerFile,
+    iconFile,
+    bannerUploadProgress,
+    iconUploadProgress,
+    brandingStageLabel,
+  ]);
+
+  const handleSelectBannerFile = (file: File | null) => {
+    setBrandingError(null);
+    setBrandingSuccess(null);
+    if (!file) {
+      setBannerFile(null);
+      return;
+    }
+    const validationError = validateCoverFileForCloudinary(file);
+    if (validationError) {
+      setBannerFile(null);
+      setBrandingError(validationError);
+      showToast(validationError);
+      return;
+    }
+    setBannerFile(file);
+  };
+
+  const handleSelectIconFile = (file: File | null) => {
+    setBrandingError(null);
+    setBrandingSuccess(null);
+    if (!file) {
+      setIconFile(null);
+      return;
+    }
+    const validationError = validateCoverFileForCloudinary(file);
+    if (validationError) {
+      setIconFile(null);
+      setBrandingError(validationError);
+      showToast(validationError);
+      return;
+    }
+    setIconFile(file);
+  };
+
+  const handleSaveSiteBranding = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isFirebaseAdmin || savingBranding) return;
+
+    setBrandingError(null);
+    setBrandingSuccess(null);
+
+    const hasMediaFiles = Boolean(bannerFile || iconFile);
+    if (hasMediaFiles && !cloudinaryConfig.configured) {
+      const msg =
+        'Konfigurasi Cloudinary Free (VITE_CLOUDINARY_CLOUD_NAME dan VITE_CLOUDINARY_UPLOAD_PRESET) belum diisi di GitHub Repository Variables / environment variables.';
+      setBrandingError(msg);
+      showToast(msg);
+      return;
+    }
+
+    setSavingBranding(true);
+    setBannerUploadProgress(
+      bannerFile ? {percent: 0, loadedBytes: 0, totalBytes: bannerFile.size} : null,
+    );
+    setIconUploadProgress(
+      iconFile ? {percent: 0, loadedBytes: 0, totalBytes: iconFile.size} : null,
+    );
+    setBrandingStageLabel(
+      bannerFile
+        ? 'Mengunggah gambar banner ke Cloudinary...'
+        : iconFile
+          ? 'Mengunggah ikon aplikasi ke Cloudinary...'
+          : 'Menyimpan pengaturan ke Cloud Firestore...',
+    );
+
+    try {
+      let nextBannerUrl = brandingDraft.bannerUrl.trim() || DEFAULT_SITE_BRANDING.bannerUrl;
+      let nextBannerPublicId = brandingDraft.bannerPublicId;
+      let nextIconUrl = brandingDraft.iconUrl?.trim() || undefined;
+      let nextIconPublicId = brandingDraft.iconPublicId;
+
+      const replacedAssets: string[] = [];
+
+      if (bannerFile) {
+        setBrandingStageLabel('Mengunggah gambar banner ke Cloudinary...');
+        const bannerRes = await uploadToCloudinaryUnsigned(bannerFile, 'image', (progress) =>
+          setBannerUploadProgress(progress),
+        );
+        if (siteBranding.bannerPublicId && siteBranding.bannerPublicId !== bannerRes.publicId) {
+          replacedAssets.push(siteBranding.bannerPublicId);
+        }
+        nextBannerUrl = bannerRes.secureUrl;
+        nextBannerPublicId = bannerRes.publicId;
+      } else if (
+        siteBranding.bannerPublicId &&
+        nextBannerUrl !== siteBranding.bannerUrl
+      ) {
+        replacedAssets.push(siteBranding.bannerPublicId);
+        if (nextBannerUrl === DEFAULT_SITE_BRANDING.bannerUrl) {
+          nextBannerPublicId = undefined;
+        }
+      }
+
+      if (iconFile) {
+        setBrandingStageLabel('Mengunggah ikon aplikasi ke Cloudinary...');
+        const iconRes = await uploadToCloudinaryUnsigned(iconFile, 'image', (progress) =>
+          setIconUploadProgress(progress),
+        );
+        if (siteBranding.iconPublicId && siteBranding.iconPublicId !== iconRes.publicId) {
+          replacedAssets.push(siteBranding.iconPublicId);
+        }
+        nextIconUrl = iconRes.secureUrl;
+        nextIconPublicId = iconRes.publicId;
+      } else if (
+        siteBranding.iconPublicId &&
+        nextIconUrl !== siteBranding.iconUrl
+      ) {
+        replacedAssets.push(siteBranding.iconPublicId);
+        if (!nextIconUrl) {
+          nextIconPublicId = undefined;
+        }
+      }
+
+      setBrandingStageLabel('Menyimpan pengaturan banner, ikon & situs ke Firestore...');
+      const saved = await saveSiteBranding({
+        ...brandingDraft,
+        bannerUrl: nextBannerUrl,
+        bannerPublicId: nextBannerPublicId,
+        iconUrl: nextIconUrl,
+        iconPublicId: nextIconPublicId,
+      });
+
+      setBrandingDraft(saved);
+      setBannerFile(null);
+      setIconFile(null);
+      setConfirmResetBranding(false);
+
+      const cleanupNote =
+        replacedAssets.length > 0
+          ? ` Catatan: file lama di Cloudinary (${replacedAssets.join(', ')}) dapat dihapus manual di Cloudinary Media Library.`
+          : '';
+      const successMsg = `Pengaturan banner, ikon & identitas situs berhasil disimpan untuk semua pengunjung.${cleanupNote}`;
+      setBrandingSuccess(successMsg);
+      showToast('Pengaturan banner, ikon & situs berhasil disimpan.');
+      await reloadBranding();
+    } catch (err) {
+      const msg = formatAdminFirestoreError(err);
+      setBrandingError(msg);
+      showToast(msg);
+    } finally {
+      setSavingBranding(false);
+      setBannerUploadProgress(null);
+      setIconUploadProgress(null);
+      setBrandingStageLabel(null);
+    }
+  };
+
+  const handleResetAllBranding = async () => {
+    if (!isFirebaseAdmin || savingBranding) return;
+    setSavingBranding(true);
+    setBrandingError(null);
+    setBrandingSuccess(null);
+    setBrandingStageLabel('Mengembalikan pengaturan ke bawaan...');
+    try {
+      const oldAssets = [siteBranding.bannerPublicId, siteBranding.iconPublicId].filter(
+        (v): v is string => Boolean(v && v.trim()),
+      );
+      const defaults = await resetSiteBranding();
+      setBrandingDraft(defaults);
+      setBannerFile(null);
+      setIconFile(null);
+      setConfirmResetBranding(false);
+      const cleanupNote =
+        oldAssets.length > 0
+          ? ` File lama di Cloudinary (${oldAssets.join(', ')}) dapat dihapus manual di Cloudinary Media Library.`
+          : '';
+      setBrandingSuccess(`Pengaturan banner, ikon & situs dikembalikan ke bawaan.${cleanupNote}`);
+      showToast('Pengaturan banner, ikon & situs dikembalikan ke bawaan.');
+      await reloadBranding();
+    } catch (err) {
+      const msg = formatAdminFirestoreError(err);
+      setBrandingError(msg);
+      showToast(msg);
+    } finally {
+      setSavingBranding(false);
+      setBrandingStageLabel(null);
     }
   };
 
@@ -895,7 +1404,10 @@ export const AdminGuidePage: React.FC = () => {
             <div className="flex items-center gap-2.5 shrink-0">
               <button
                 type="button"
-                onClick={() => void reloadCatalog()}
+                onClick={() => {
+                  void reloadCatalog();
+                  void reloadBranding();
+                }}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-zinc-200 hover:bg-white/[0.08] cursor-pointer"
               >
                 <RefreshCw size={14} />
@@ -912,25 +1424,55 @@ export const AdminGuidePage: React.FC = () => {
             </div>
           </div>
 
-          {firestoreActionError && (
-            <div
-              role="alert"
-              className="flex items-start gap-2.5 rounded-xl border border-rose-500/35 bg-rose-950/30 p-3.5 text-xs text-rose-200"
+          {/* Admin Dashboard Sub-Tabs: Lagu & Cover vs Banner, Ikon & Lainnya */}
+          <div className="flex flex-wrap items-center gap-2 border-b border-white/[0.08] pb-3">
+            <button
+              type="button"
+              onClick={() => setActiveAdminTab('tracks')}
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                activeAdminTab === 'tracks'
+                  ? 'bg-violet-600 text-white'
+                  : 'border border-white/10 bg-[var(--bg-surface)] text-zinc-300 hover:text-white'
+              }`}
             >
-              <AlertCircle size={16} className="shrink-0 text-rose-400 mt-0.5" />
-              <span>{firestoreActionError}</span>
-            </div>
-          )}
+              <Music size={14} />
+              <span>Upload &amp; Kelola Lagu ({tracks.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveAdminTab('branding')}
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                activeAdminTab === 'branding'
+                  ? 'bg-violet-600 text-white'
+                  : 'border border-white/10 bg-[var(--bg-surface)] text-zinc-300 hover:text-white'
+              }`}
+            >
+              <LayoutTemplate size={14} />
+              <span>Pengaturan Banner, Ikon &amp; Lainnya</span>
+            </button>
+          </div>
 
-          {firestoreSuccessMsg && (
-            <div
-              role="status"
-              className="flex items-start gap-2.5 rounded-xl border border-emerald-500/35 bg-emerald-950/30 p-3.5 text-xs text-emerald-200"
-            >
-              <CheckCircle2 size={16} className="shrink-0 text-emerald-400 mt-0.5" />
-              <span>{firestoreSuccessMsg}</span>
-            </div>
-          )}
+          {activeAdminTab === 'tracks' ? (
+            <div className="space-y-6">
+              {firestoreActionError && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2.5 rounded-xl border border-rose-500/35 bg-rose-950/30 p-3.5 text-xs text-rose-200"
+                >
+                  <AlertCircle size={16} className="shrink-0 text-rose-400 mt-0.5" />
+                  <span>{firestoreActionError}</span>
+                </div>
+              )}
+
+              {firestoreSuccessMsg && (
+                <div
+                  role="status"
+                  className="flex items-start gap-2.5 rounded-xl border border-emerald-500/35 bg-emerald-950/30 p-3.5 text-xs text-emerald-200"
+                >
+                  <CheckCircle2 size={16} className="shrink-0 text-emerald-400 mt-0.5" />
+                  <span>{firestoreSuccessMsg}</span>
+                </div>
+              )}
 
           {/* Cloudinary Free Unsigned Upload Info Card (Zero Backend, Rp0) */}
           <div className="rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] p-5 space-y-3">
@@ -987,6 +1529,8 @@ export const AdminGuidePage: React.FC = () => {
 
           {/* Direct Upload & Publish to Firestore Form */}
           <form
+            ref={formSectionRef}
+            noValidate
             onSubmit={(e) => void handleSaveToFirestore(e)}
             className="rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] p-6 space-y-5"
           >
@@ -1068,27 +1612,45 @@ export const AdminGuidePage: React.FC = () => {
                   )}
                 </div>
                 <input
+                  ref={mp3InputRef}
                   type="file"
-                  accept="audio/mpeg,.mp3"
+                  accept=".mp3,audio/mpeg,audio/mp3,audio/*"
                   disabled={savingFirestore}
-                  onChange={(e) => handleSelectMp3File(e.target.files?.[0] || null)}
-                  className="block w-full text-zinc-400 file:mr-3 file:rounded-lg file:border-0 file:bg-violet-600/25 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-violet-200 hover:file:bg-violet-600/40 cursor-pointer disabled:opacity-40"
+                  onChange={(e) => {
+                    const selected = e.currentTarget.files?.[0] || null;
+                    e.currentTarget.value = '';
+                    handleSelectMp3File(selected);
+                  }}
+                  className="sr-only"
                 />
+                <button
+                  type="button"
+                  disabled={savingFirestore}
+                  onClick={() => mp3InputRef.current?.click()}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-violet-500/40 bg-violet-600/20 px-3.5 py-2.5 text-xs font-semibold text-violet-100 hover:bg-violet-600/35 disabled:opacity-40 cursor-pointer transition-colors"
+                >
+                  <Upload size={14} />
+                  <span>{mp3File ? 'Ganti File MP3' : 'Pilih File MP3 dari Perangkat'}</span>
+                </button>
                 {mp3File && (
                   <p className="text-[11px] text-emerald-300 truncate font-mono-tabular">
                     Siap unggah: {mp3File.name} ({formatBytesCompact(mp3File.size)})
                   </p>
                 )}
                 {audioUploadProgress !== null && (
-                  <div className="space-y-1">
-                    <div className="flex justify-between text-[11px] text-violet-300 font-mono-tabular">
-                      <span>Mengunggah Audio...</span>
-                      <span>{audioUploadProgress}%</span>
+                  <div className="space-y-1.5 pt-1">
+                    <div className="flex items-center justify-between text-[11px] text-violet-300 font-mono-tabular">
+                      <span>Mengunggah MP3...</span>
+                      <span>
+                        {audioUploadProgress.percent}% ·{' '}
+                        {formatBytesCompact(audioUploadProgress.loadedBytes)} /{' '}
+                        {formatBytesCompact(audioUploadProgress.totalBytes)}
+                      </span>
                     </div>
-                    <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+                    <div className="h-2 w-full rounded-full bg-white/10 overflow-hidden">
                       <div
-                        className="h-full bg-violet-500 transition-all"
-                        style={{width: `${audioUploadProgress}%`}}
+                        className="h-full bg-violet-500 transition-all duration-150"
+                        style={{width: `${audioUploadProgress.percent}%`}}
                       />
                     </div>
                   </div>
@@ -1104,48 +1666,92 @@ export const AdminGuidePage: React.FC = () => {
                       {Math.round(MAX_CLOUDINARY_IMAGE_BYTES / (1024 * 1024))} MB)
                     </span>
                   </span>
-                  {coverUploadFile && (
-                    <button
-                      type="button"
-                      onClick={() => setCoverUploadFile(null)}
-                      className="text-zinc-400 hover:text-rose-300 cursor-pointer"
-                      aria-label="Hapus gambar sampul terpilih"
-                    >
-                      <X size={14} />
-                    </button>
-                  )}
+                  <div className="flex items-center gap-2 shrink-0">
+                    {(editingFirestoreId || coverFile !== 'senja-elektrik.jpg') && !coverUploadFile && (
+                      <button
+                        type="button"
+                        disabled={savingFirestore}
+                        onClick={handleResetCoverToDefault}
+                        className="text-[11px] text-zinc-400 hover:text-rose-300 cursor-pointer whitespace-nowrap"
+                        title="Hapus cover saat ini dan kembalikan ke cover default"
+                      >
+                        Reset Cover
+                      </button>
+                    )}
+                    {coverUploadFile && (
+                      <button
+                        type="button"
+                        onClick={() => setCoverUploadFile(null)}
+                        className="text-zinc-400 hover:text-rose-300 cursor-pointer"
+                        aria-label="Hapus gambar sampul terpilih"
+                      >
+                        <X size={14} />
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <div className="flex items-center gap-3">
-                  {(coverPreviewUrl || /^https?:\/\//i.test(resolvedCover)) && (
+                  {(coverPreviewUrl || resolveAssetUrl(resolvedCover)) && (
                     <img
-                      src={coverPreviewUrl || resolvedCover}
+                      src={coverPreviewUrl || resolveAssetUrl(resolvedCover)}
                       alt="Pratinjau Sampul"
-                      className="h-12 w-12 rounded-lg object-cover border border-white/15 shrink-0"
+                      referrerPolicy="no-referrer"
+                      className="h-12 w-12 rounded-lg object-cover border border-white/15 shrink-0 bg-[#111116]"
                     />
                   )}
                   <input
+                    ref={coverInputRef}
                     type="file"
-                    accept="image/jpeg,image/png,image/webp"
+                    accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
                     disabled={savingFirestore}
-                    onChange={(e) => handleSelectCoverFile(e.target.files?.[0] || null)}
-                    className="block w-full text-zinc-400 file:mr-3 file:rounded-lg file:border-0 file:bg-blue-600/25 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-blue-200 hover:file:bg-blue-600/40 cursor-pointer disabled:opacity-40"
+                    onChange={(e) => {
+                      const selected = e.currentTarget.files?.[0] || null;
+                      e.currentTarget.value = '';
+                      handleSelectCoverFile(selected);
+                    }}
+                    className="sr-only"
                   />
+                  <button
+                    type="button"
+                    disabled={savingFirestore}
+                    onClick={() => coverInputRef.current?.click()}
+                    className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-blue-500/40 bg-blue-600/20 px-3.5 py-2.5 text-xs font-semibold text-blue-100 hover:bg-blue-600/35 disabled:opacity-40 cursor-pointer transition-colors"
+                  >
+                    <ImageIcon size={14} />
+                    <span>
+                      {coverUploadFile
+                        ? 'Ganti Gambar Cover'
+                        : editingFirestoreId
+                          ? 'Unggah Cover Baru'
+                          : 'Pilih Gambar Cover'}
+                    </span>
+                  </button>
                 </div>
-                {coverUploadFile && (
+                {coverUploadFile ? (
                   <p className="text-[11px] text-emerald-300 truncate font-mono-tabular">
-                    Pratinjau siap: {coverUploadFile.name} ({formatBytesCompact(coverUploadFile.size)})
+                    Pratinjau baru: {coverUploadFile.name} ({formatBytesCompact(coverUploadFile.size)})
                   </p>
+                ) : (
+                  editingFirestoreId && (
+                    <p className="text-[11px] text-zinc-400 truncate font-mono-tabular">
+                      Cover aktif: {coverFile}
+                    </p>
+                  )
                 )}
                 {coverUploadProgress !== null && (
-                  <div className="space-y-1">
-                    <div className="flex justify-between text-[11px] text-blue-300 font-mono-tabular">
+                  <div className="space-y-1.5 pt-1">
+                    <div className="flex items-center justify-between text-[11px] text-blue-300 font-mono-tabular">
                       <span>Mengunggah Cover...</span>
-                      <span>{coverUploadProgress}%</span>
+                      <span>
+                        {coverUploadProgress.percent}% ·{' '}
+                        {formatBytesCompact(coverUploadProgress.loadedBytes)} /{' '}
+                        {formatBytesCompact(coverUploadProgress.totalBytes)}
+                      </span>
                     </div>
-                    <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+                    <div className="h-2 w-full rounded-full bg-white/10 overflow-hidden">
                       <div
-                        className="h-full bg-blue-500 transition-all"
-                        style={{width: `${coverUploadProgress}%`}}
+                        className="h-full bg-blue-500 transition-all duration-150"
+                        style={{width: `${coverUploadProgress.percent}%`}}
                       />
                     </div>
                   </div>
@@ -1329,6 +1935,56 @@ export const AdminGuidePage: React.FC = () => {
               </div>
             )}
 
+            {overallUploadProgress !== null && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="rounded-xl border border-violet-500/35 bg-violet-950/20 p-4 space-y-2.5"
+              >
+                <div className="flex items-center justify-between gap-3 text-xs">
+                  <div className="flex items-center gap-2 text-zinc-100 font-medium min-w-0">
+                    <Loader2 size={14} className="animate-spin text-violet-400 shrink-0" />
+                    <span className="truncate">{uploadStageLabel || 'Memproses unggahan...'}</span>
+                  </div>
+                  <span className="font-mono-tabular text-sm font-bold text-violet-300 shrink-0">
+                    {overallUploadProgress.percent}%
+                  </span>
+                </div>
+                <div className="h-2.5 w-full rounded-full bg-white/10 overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-violet-500 to-blue-500 transition-all duration-150"
+                    style={{width: `${overallUploadProgress.percent}%`}}
+                  />
+                </div>
+                {overallUploadProgress.totalBytes > 0 && (
+                  <p className="text-[11px] text-zinc-400 font-mono-tabular">
+                    Terkirim {formatBytesCompact(overallUploadProgress.loadedBytes)} dari{' '}
+                    {formatBytesCompact(overallUploadProgress.totalBytes)}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {firestoreActionError && (
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 rounded-xl border border-rose-500/35 bg-rose-950/30 p-3.5 text-xs text-rose-200"
+              >
+                <AlertCircle size={16} className="shrink-0 text-rose-400 mt-0.5" />
+                <span>{firestoreActionError}</span>
+              </div>
+            )}
+
+            {firestoreSuccessMsg && (
+              <div
+                role="status"
+                className="flex items-start gap-2.5 rounded-xl border border-emerald-500/35 bg-emerald-950/30 p-3.5 text-xs text-emerald-200"
+              >
+                <CheckCircle2 size={16} className="shrink-0 text-emerald-400 mt-0.5" />
+                <span>{firestoreSuccessMsg}</span>
+              </div>
+            )}
+
             <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
               <label className="inline-flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
                 <input
@@ -1343,15 +1999,15 @@ export const AdminGuidePage: React.FC = () => {
               <button
                 type="submit"
                 disabled={savingFirestore}
-                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-blue-600 px-5 py-2.5 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-40 cursor-pointer"
+                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-blue-600 px-5 py-2.5 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-40 cursor-pointer whitespace-nowrap"
               >
                 {savingFirestore ? (
                   <>
                     <Loader2 size={15} className="animate-spin" />
-                    <span>
+                    <span className="font-mono-tabular">
                       {mp3File || coverUploadFile
-                        ? 'Mengunggah ke Cloud & Menyimpan...'
-                        : 'Menyimpan ke Firestore...'}
+                        ? `Mengunggah... ${overallUploadProgress?.percent ?? 0}%`
+                        : `Menyimpan... ${overallUploadProgress?.percent ?? 85}%`}
                     </span>
                   </>
                 ) : (
@@ -1359,7 +2015,7 @@ export const AdminGuidePage: React.FC = () => {
                     <Plus size={15} />
                     <span>
                       {editingFirestoreId
-                        ? 'Perbarui Lagu di Firestore'
+                        ? 'Simpan Pembaruan Lagu & Cover'
                         : mp3File || coverUploadFile
                           ? 'Unggah File & Simpan ke Firestore'
                           : 'Publikasikan ke Katalog Bersama'}
@@ -1370,83 +2026,811 @@ export const AdminGuidePage: React.FC = () => {
             </div>
           </form>
 
-          {/* Firestore Tracks Management List */}
+          {/* Catalog Tracks & Covers Update / Delete Management List */}
           <div className="rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="font-display text-base font-semibold text-white">
-                Lagu yang Dikelola di Cloud Firestore ({firestoreTracks.length})
-              </h3>
-              <span className="text-[11px] text-zinc-500 font-mono-tabular">
-                + {tracks.length - firestoreTracks.length} lagu bawaan music.json
-              </span>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="font-display text-base font-semibold text-white">
+                  Kelola, Update &amp; Hapus Lagu serta Cover ({tracks.length})
+                </h3>
+                <p className="text-[11px] text-zinc-400 mt-0.5">
+                  Pilih <strong className="text-zinc-200">Update / Cover</strong> untuk mengganti MP3,
+                  cover album, atau metadata. Pilih <strong className="text-zinc-200">Hapus</strong> untuk
+                  menghapus lagu dari katalog Firestore.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
+                <div className="inline-flex rounded-lg border border-white/10 bg-[#09090B] p-0.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setCatalogListTab('firestore')}
+                    className={`rounded-md px-3 py-1.5 font-medium whitespace-nowrap cursor-pointer ${
+                      catalogListTab === 'firestore'
+                        ? 'bg-violet-600 text-white'
+                        : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    Cloud Firestore ({firestoreTracks.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCatalogListTab('all')}
+                    className={`rounded-md px-3 py-1.5 font-medium whitespace-nowrap cursor-pointer ${
+                      catalogListTab === 'all'
+                        ? 'bg-violet-600 text-white'
+                        : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    Semua Katalog ({tracks.length})
+                  </button>
+                </div>
+
+                {!confirmClearFeatured && (
+                  <button
+                    type="button"
+                    disabled={savingFirestore || publishing || featuredFirestoreCount === 0}
+                    onClick={() => {
+                      setConfirmResetUploadedTracks(false);
+                      setConfirmClearFeatured(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-1.5 text-[11px] font-medium text-amber-200 hover:bg-amber-500/20 disabled:opacity-40 whitespace-nowrap shrink-0 cursor-pointer"
+                    title="Hapus semua lagu Cloud Firestore dari bagian Musik Unggulan Beranda"
+                  >
+                    <X size={13} />
+                    <span>Kosongkan Unggulan ({featuredFirestoreCount})</span>
+                  </button>
+                )}
+
+                {!confirmResetUploadedTracks && (
+                  <button
+                    type="button"
+                    disabled={savingFirestore || publishing || firestoreTracks.length === 0}
+                    onClick={() => {
+                      setConfirmClearFeatured(false);
+                      setConfirmResetUploadedTracks(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-1.5 text-[11px] font-medium text-rose-200 hover:bg-rose-500/20 disabled:opacity-40 whitespace-nowrap shrink-0 cursor-pointer"
+                    title="Hapus seluruh lagu ter-upload di Cloud Firestore dan kembalikan ke lagu bawaan"
+                  >
+                    <RotateCcw size={13} />
+                    <span>Reset Data Lagu ({firestoreTracks.length})</span>
+                  </button>
+                )}
+              </div>
             </div>
 
-            {firestoreTracks.length === 0 ? (
-              <p className="text-xs text-zinc-400">
-                Belum ada lagu tambahan di Cloud Firestore. Saat ini katalog menampilkan{' '}
-                {tracks.length} lagu bawaan dari <code className="text-zinc-200">music.json</code>.
-              </p>
-            ) : (
-              <div className="divide-y divide-white/[0.06]">
-                {firestoreTracks.map((t) => (
-                  <div key={t.id} className="flex items-center justify-between gap-3 py-2.5 text-xs">
-                    <div className="min-w-0">
-                      <p className="font-medium text-zinc-100 truncate">
-                        {t.title} <span className="text-zinc-500 font-mono-tabular">({t.id})</span>
+            {confirmClearFeatured && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-amber-500/35 bg-amber-950/25 p-3.5 text-xs">
+                <p className="text-amber-200 leading-relaxed">
+                  <strong>Hapus {featuredFirestoreCount} lagu dari Musik Unggulan?</strong> Seluruh
+                  lagu unggulan akan dikeluarkan dari bagian Musik Unggulan Beranda tanpa menghapus
+                  lagu dari katalog.
+                </p>
+                <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                  <button
+                    type="button"
+                    disabled={savingFirestore}
+                    onClick={() => void handleClearAllFeaturedTracks()}
+                    className="rounded-lg bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-amber-500 disabled:opacity-40 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    Konfirmasi Kosongkan
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingFirestore}
+                    onClick={() => setConfirmClearFeatured(false)}
+                    className="rounded-lg border border-white/12 px-3 py-2 text-xs text-zinc-200 hover:bg-white/[0.06] whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    Batal
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {confirmResetUploadedTracks && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-rose-500/35 bg-rose-950/25 p-3.5 text-xs">
+                <p className="text-rose-200 leading-relaxed">
+                  <strong>Reset {firestoreTracks.length} lagu ter-upload?</strong> Seluruh dokumen
+                  lagu &amp; cover di Cloud Firestore akan dihapus sehingga katalog kembali ke lagu
+                  bawaan <code className="text-white">music.json</code>. File di Cloudinary tetap
+                  perlu dibersihkan manual di Media Library.
+                </p>
+                <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                  <button
+                    type="button"
+                    disabled={savingFirestore}
+                    onClick={() => void handleResetAllUploadedTracks()}
+                    className="rounded-lg bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-40 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    Konfirmasi Reset Semua
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingFirestore}
+                    onClick={() => setConfirmResetUploadedTracks(false)}
+                    className="rounded-lg border border-white/12 px-3 py-2 text-xs text-zinc-200 hover:bg-white/[0.06] whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    Batal
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {resetTracksProgress !== null && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="rounded-xl border border-rose-500/35 bg-rose-950/20 p-3.5 space-y-2"
+              >
+                <div className="flex items-center justify-between gap-3 text-xs">
+                  <div className="flex items-center gap-2 text-rose-200 font-medium">
+                    <Loader2 size={14} className="animate-spin text-rose-400 shrink-0" />
+                    <span>Mereset data lagu ter-upload...</span>
+                  </div>
+                  <span className="font-mono-tabular font-semibold text-rose-200 shrink-0">
+                    {resetTracksProgress.percent}%
+                    {resetTracksProgress.total > 0
+                      ? ` · ${resetTracksProgress.processed}/${resetTracksProgress.total}`
+                      : ''}
+                  </span>
+                </div>
+                <div className="h-2 w-full rounded-full bg-white/10 overflow-hidden">
+                  <div
+                    className="h-full bg-rose-500 transition-all duration-150"
+                    style={{width: `${resetTracksProgress.percent}%`}}
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="relative">
+              <Search
+                size={14}
+                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500"
+              />
+              <input
+                type="text"
+                value={catalogSearchQuery}
+                onChange={(e) => setCatalogSearchQuery(e.target.value)}
+                placeholder="Cari lagu berdasarkan judul, artis, album, atau ID..."
+                className="w-full rounded-xl border border-white/10 bg-[#09090B] pl-9 pr-3.5 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-violet-500 focus:outline-none"
+              />
+            </div>
+
+            {filteredManageTracks.length === 0 ? (
+              <div className="rounded-xl border border-white/[0.06] bg-[#09090B] p-4 text-xs text-zinc-400 space-y-2">
+                {catalogListTab === 'firestore' && firestoreTracks.length === 0 ? (
+                  tracks.length === 0 ? (
+                    <p>
+                      Belum ada lagu di Cloud Firestore. Unggah file MP3 dan sampul album melalui
+                      formulir di atas untuk mulai mengisi katalog bersama.
+                    </p>
+                  ) : (
+                    <>
+                      <p>
+                        Belum ada lagu tambahan di Cloud Firestore. Saat ini katalog menampilkan{' '}
+                        {tracks.length} lagu bawaan dari <code className="text-zinc-200">music.json</code>.
                       </p>
-                      <p className="text-zinc-400 truncate">
-                        {t.artist} · {t.album} · {t.year || '-'} ·{' '}
-                        <span className="font-mono-tabular">{formatDuration(t.duration)}</span>
-                        {t.audioPublicId && (
-                          <span className="text-violet-300"> · Cloudinary</span>
-                        )}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
-                        onClick={() => handleLoadTrackForEdit(t)}
-                        className="p-2 text-zinc-400 hover:text-violet-300 cursor-pointer"
-                        aria-label={`Edit ${t.title}`}
-                        title="Edit metadata atau ganti file audio/cover"
+                        onClick={() => setCatalogListTab('all')}
+                        className="text-violet-300 hover:text-violet-200 underline cursor-pointer"
                       >
-                        <Edit3 size={14} />
+                        Lihat Semua Katalog ({tracks.length} lagu) untuk memperbarui lagu atau cover
                       </button>
-                      {confirmDeleteCloudId === t.id ? (
-                        <>
-                          <button
-                            type="button"
-                            disabled={savingFirestore}
-                            onClick={() => void handleDeleteFirestoreTrack(t)}
-                            className="rounded-lg bg-rose-600 px-2.5 py-1 text-white font-semibold cursor-pointer"
-                          >
-                            Hapus
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteCloudId(null)}
-                            className="rounded-lg border border-white/10 px-2.5 py-1 text-zinc-300 cursor-pointer"
-                          >
-                            Batal
-                          </button>
-                        </>
-                      ) : (
+                    </>
+                  )
+                ) : (
+                  <p>Tidak ada lagu yang cocok dengan kata kunci pencarian.</p>
+                )}
+              </div>
+            ) : (
+              <div className="divide-y divide-white/[0.06]">
+                {filteredManageTracks.map((t) => {
+                  const isInFirestore = firestoreTrackIds.has(t.id);
+                  const isEditingThis = editingFirestoreId === t.id;
+                  return (
+                    <div
+                      key={t.id}
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3 text-xs"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <ArtworkImage
+                          src={t.cover}
+                          alt={t.title}
+                          className="h-11 w-11 rounded-lg border border-white/10 shrink-0"
+                          iconSize={16}
+                        />
+                        <div className="min-w-0">
+                          <p className="font-medium text-zinc-100 truncate">
+                            {t.title}{' '}
+                            <span className="text-zinc-500 font-mono-tabular">({t.id})</span>
+                          </p>
+                          <p className="text-zinc-400 truncate">
+                            {t.artist} · {t.album} ·{' '}
+                            <span className="font-mono-tabular">{formatDuration(t.duration)}</span> ·{' '}
+                            <span className={isInFirestore ? 'text-violet-300' : 'text-zinc-500'}>
+                              {isInFirestore
+                                ? t.audioPublicId
+                                  ? 'Firestore & Cloudinary'
+                                  : 'Cloud Firestore'
+                                : 'Bawaan music.json'}
+                            </span>
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
                         <button
                           type="button"
-                          onClick={() => setConfirmDeleteCloudId(t.id)}
-                          className="p-2 text-zinc-500 hover:text-rose-400 cursor-pointer"
-                          aria-label={`Hapus ${t.title}`}
-                          title="Hapus lagu dan file terkait"
+                          onClick={() => handleLoadTrackForEdit(t)}
+                          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium whitespace-nowrap cursor-pointer transition-colors ${
+                            isEditingThis
+                              ? 'border-violet-400 bg-violet-600 text-white'
+                              : 'border-white/12 bg-white/[0.04] text-zinc-200 hover:border-violet-400/50 hover:text-violet-200'
+                          }`}
                         >
-                          <Trash2 size={14} />
+                          <Edit3 size={13} />
+                          <span>{isEditingThis ? 'Sedang Diedit' : 'Update / Cover'}</span>
                         </button>
-                      )}
+
+                        {confirmDeleteCloudId === t.id ? (
+                          <>
+                            <button
+                              type="button"
+                              disabled={savingFirestore || publishing}
+                              onClick={() => {
+                                if (isInFirestore) {
+                                  void handleDeleteFirestoreTrack(t);
+                                } else if (session) {
+                                  setConfirmDeleteCloudId(null);
+                                  void handleDeleteRemoteTrack(t.id, t.title);
+                                }
+                              }}
+                              className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs text-white font-semibold hover:bg-rose-500 whitespace-nowrap cursor-pointer"
+                            >
+                              Konfirmasi Hapus
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteCloudId(null)}
+                              className="rounded-lg border border-white/12 px-2.5 py-1.5 text-xs text-zinc-300 hover:bg-white/[0.06] whitespace-nowrap cursor-pointer"
+                            >
+                              Batal
+                            </button>
+                          </>
+                        ) : isInFirestore || session ? (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteCloudId(t.id)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-200 hover:bg-rose-500/20 whitespace-nowrap cursor-pointer"
+                          >
+                            <Trash2 size={13} />
+                            <span>Hapus</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowGitHubSection(true);
+                              showToast(
+                                `"${t.title}" tersimpan di public/music.json. Hubungkan Token GitHub di Bagian 5 di bawah untuk menghapus entri bawaan.`,
+                              );
+                            }}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.02] px-3 py-1.5 text-xs font-medium text-zinc-400 hover:text-zinc-200 whitespace-nowrap cursor-pointer"
+                            title="Hapus lagu bawaan music.json melalui Sinkronisasi GitHub"
+                          >
+                            <Trash2 size={13} />
+                            <span>Hapus</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
+            </div>
+          ) : (
+            <form
+              noValidate
+              onSubmit={(e) => void handleSaveSiteBranding(e)}
+              className="rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] p-6 space-y-6"
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <LayoutTemplate size={18} className="text-violet-400 shrink-0" />
+                  <div>
+                    <h3 className="font-display text-lg font-semibold text-white">
+                      Pengaturan Banner, Ikon &amp; Identitas Situs
+                    </h3>
+                    <p className="text-xs text-zinc-400">
+                      Ubah gambar banner beranda, ikon aplikasi, judul hero, tema bawaan, serta
+                      tampilan bagian beranda untuk seluruh pengunjung.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Banner & Icon Upload Cards */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                {/* Banner Card */}
+                <div className="rounded-xl border border-dashed border-violet-500/35 bg-[#09090B] p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-zinc-100 flex items-center gap-2">
+                      <ImageIcon size={14} className="text-violet-400" />
+                      <span>Banner Beranda (JPG/PNG/WebP, maks. 5 MB)</span>
+                    </span>
+                    <button
+                      type="button"
+                      disabled={savingBranding}
+                      onClick={() => {
+                        setBannerFile(null);
+                        setBrandingDraft((prev) => ({
+                          ...prev,
+                          bannerUrl: DEFAULT_SITE_BRANDING.bannerUrl,
+                          bannerPublicId: undefined,
+                        }));
+                      }}
+                      className="text-[11px] text-zinc-400 hover:text-rose-300 cursor-pointer whitespace-nowrap"
+                    >
+                      Reset Banner
+                    </button>
+                  </div>
+
+                  <div className="relative h-32 w-full overflow-hidden rounded-lg border border-white/10 bg-[#111116]">
+                    <img
+                      src={bannerPreviewUrl || resolveAssetUrl(brandingDraft.bannerUrl)}
+                      alt="Pratinjau Banner"
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
+                    <div className="absolute bottom-2.5 left-3 right-3">
+                      <p className="text-[11px] font-semibold text-white truncate">
+                        {brandingDraft.libraryName || DEFAULT_SITE_BRANDING.libraryName}
+                      </p>
+                      <p className="text-[10px] text-zinc-300 truncate">
+                        {brandingDraft.heroKicker}
+                      </p>
+                    </div>
+                  </div>
+
+                  <input
+                    ref={bannerInputRef}
+                    type="file"
+                    accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                    disabled={savingBranding}
+                    onChange={(e) => {
+                      const selected = e.currentTarget.files?.[0] || null;
+                      e.currentTarget.value = '';
+                      handleSelectBannerFile(selected);
+                    }}
+                    className="sr-only"
+                  />
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={savingBranding}
+                      onClick={() => bannerInputRef.current?.click()}
+                      className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-violet-500/40 bg-violet-600/20 px-3.5 py-2 text-xs font-semibold text-violet-100 hover:bg-violet-600/35 disabled:opacity-40 cursor-pointer"
+                    >
+                      <Upload size={13} />
+                      <span>{bannerFile ? 'Ganti File Banner' : 'Unggah Gambar Banner'}</span>
+                    </button>
+                    {bannerFile && (
+                      <button
+                        type="button"
+                        onClick={() => setBannerFile(null)}
+                        className="rounded-lg border border-white/10 p-2 text-zinc-400 hover:text-rose-300 cursor-pointer"
+                        aria-label="Batalkan pilihan file banner"
+                      >
+                        <X size={14} />
+                      </button>
+                    )}
+                  </div>
+
+                  <label className="block space-y-1">
+                    <span className="text-[11px] text-zinc-400">atau URL Gambar Banner</span>
+                    <input
+                      type="text"
+                      value={brandingDraft.bannerUrl}
+                      onChange={(e) =>
+                        setBrandingDraft((prev) => ({...prev, bannerUrl: e.target.value}))
+                      }
+                      placeholder="https://... atau covers/hero-studio.jpg"
+                      className="w-full rounded-lg border border-white/10 bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-zinc-100 font-mono-tabular focus:border-violet-500 focus:outline-none"
+                    />
+                  </label>
+
+                  {bannerUploadProgress !== null && (
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-[11px] text-violet-300 font-mono-tabular">
+                        <span>Mengunggah Banner...</span>
+                        <span>
+                          {bannerUploadProgress.percent}% ·{' '}
+                          {formatBytesCompact(bannerUploadProgress.loadedBytes)} /{' '}
+                          {formatBytesCompact(bannerUploadProgress.totalBytes)}
+                        </span>
+                      </div>
+                      <div className="h-2 w-full rounded-full bg-white/10 overflow-hidden">
+                        <div
+                          className="h-full bg-violet-500 transition-all duration-150"
+                          style={{width: `${bannerUploadProgress.percent}%`}}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Icon Card */}
+                <div className="rounded-xl border border-dashed border-blue-500/35 bg-[#09090B] p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-zinc-100 flex items-center gap-2">
+                      <ImageIcon size={14} className="text-blue-400" />
+                      <span>Ikon / Logo Aplikasi (JPG/PNG/WebP, maks. 5 MB)</span>
+                    </span>
+                    <button
+                      type="button"
+                      disabled={savingBranding}
+                      onClick={() => {
+                        setIconFile(null);
+                        setBrandingDraft((prev) => ({
+                          ...prev,
+                          iconUrl: undefined,
+                          iconPublicId: undefined,
+                        }));
+                      }}
+                      className="text-[11px] text-zinc-400 hover:text-rose-300 cursor-pointer whitespace-nowrap"
+                    >
+                      Reset Ikon Bawaan
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-4 rounded-lg border border-white/10 bg-[var(--bg-surface)] p-3.5 h-32">
+                    <img
+                      src={
+                        iconPreviewUrl ||
+                        (brandingDraft.iconUrl && resolveAssetUrl(brandingDraft.iconUrl)) ||
+                        './icon.svg'
+                      }
+                      alt="Pratinjau Ikon Aplikasi"
+                      referrerPolicy="no-referrer"
+                      className="h-16 w-16 rounded-xl object-cover border border-white/15 bg-[#140E26] shrink-0"
+                    />
+                    <div className="min-w-0 space-y-1">
+                      <p className="text-sm font-bold text-white truncate">
+                        {brandingDraft.siteName || DEFAULT_SITE_BRANDING.siteName}
+                      </p>
+                      <p className="text-[11px] text-zinc-400">
+                        Tampil di Sidebar, Header Mobile, dan Ikon Tab Peramban (Favicon).
+                      </p>
+                      {iconFile && (
+                        <p className="text-[11px] text-emerald-300 truncate font-mono-tabular">
+                          Siap unggah: {iconFile.name} ({formatBytesCompact(iconFile.size)})
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <input
+                    ref={iconInputRef}
+                    type="file"
+                    accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                    disabled={savingBranding}
+                    onChange={(e) => {
+                      const selected = e.currentTarget.files?.[0] || null;
+                      e.currentTarget.value = '';
+                      handleSelectIconFile(selected);
+                    }}
+                    className="sr-only"
+                  />
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={savingBranding}
+                      onClick={() => iconInputRef.current?.click()}
+                      className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-blue-500/40 bg-blue-600/20 px-3.5 py-2 text-xs font-semibold text-blue-100 hover:bg-blue-600/35 disabled:opacity-40 cursor-pointer"
+                    >
+                      <Upload size={13} />
+                      <span>{iconFile ? 'Ganti File Ikon' : 'Unggah Gambar Ikon'}</span>
+                    </button>
+                    {iconFile && (
+                      <button
+                        type="button"
+                        onClick={() => setIconFile(null)}
+                        className="rounded-lg border border-white/10 p-2 text-zinc-400 hover:text-rose-300 cursor-pointer"
+                        aria-label="Batalkan pilihan file ikon"
+                      >
+                        <X size={14} />
+                      </button>
+                    )}
+                  </div>
+
+                  <label className="block space-y-1">
+                    <span className="text-[11px] text-zinc-400">
+                      atau URL Ikon Kustom (kosongkan untuk ikon SVG bawaan)
+                    </span>
+                    <input
+                      type="text"
+                      value={brandingDraft.iconUrl || ''}
+                      onChange={(e) =>
+                        setBrandingDraft((prev) => ({
+                          ...prev,
+                          iconUrl: e.target.value || undefined,
+                        }))
+                      }
+                      placeholder="https://... (opsional)"
+                      className="w-full rounded-lg border border-white/10 bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-zinc-100 font-mono-tabular focus:border-violet-500 focus:outline-none"
+                    />
+                  </label>
+
+                  {iconUploadProgress !== null && (
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-[11px] text-blue-300 font-mono-tabular">
+                        <span>Mengunggah Ikon...</span>
+                        <span>
+                          {iconUploadProgress.percent}% ·{' '}
+                          {formatBytesCompact(iconUploadProgress.loadedBytes)} /{' '}
+                          {formatBytesCompact(iconUploadProgress.totalBytes)}
+                        </span>
+                      </div>
+                      <div className="h-2 w-full rounded-full bg-white/10 overflow-hidden">
+                        <div
+                          className="h-full bg-blue-500 transition-all duration-150"
+                          style={{width: `${iconUploadProgress.percent}%`}}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Site Identity, Hero Texts & Display Options */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <label className="space-y-1">
+                  <span className="text-zinc-400">Nama Aplikasi</span>
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={brandingDraft.siteName}
+                    onChange={(e) =>
+                      setBrandingDraft((prev) => ({...prev, siteName: e.target.value}))
+                    }
+                    className="w-full rounded-lg border border-white/10 bg-[#09090B] px-3 py-2 text-zinc-100 focus:border-violet-500 focus:outline-none"
+                  />
+                </label>
+
+                <label className="space-y-1">
+                  <span className="text-zinc-400">Nama Perpustakaan (di Banner)</span>
+                  <input
+                    type="text"
+                    maxLength={100}
+                    value={brandingDraft.libraryName}
+                    onChange={(e) =>
+                      setBrandingDraft((prev) => ({...prev, libraryName: e.target.value}))
+                    }
+                    className="w-full rounded-lg border border-white/10 bg-[#09090B] px-3 py-2 text-zinc-100 focus:border-violet-500 focus:outline-none"
+                  />
+                </label>
+
+                <label className="space-y-1 sm:col-span-2">
+                  <span className="text-zinc-400">Teks Pembuka Banner (Kicker)</span>
+                  <input
+                    type="text"
+                    maxLength={100}
+                    value={brandingDraft.heroKicker}
+                    onChange={(e) =>
+                      setBrandingDraft((prev) => ({...prev, heroKicker: e.target.value}))
+                    }
+                    className="w-full rounded-lg border border-white/10 bg-[#09090B] px-3 py-2 text-zinc-100 focus:border-violet-500 focus:outline-none"
+                  />
+                </label>
+
+                <label className="space-y-1 sm:col-span-2">
+                  <span className="text-zinc-400">Judul Utama Banner Beranda</span>
+                  <input
+                    type="text"
+                    maxLength={160}
+                    value={brandingDraft.heroTitle}
+                    onChange={(e) =>
+                      setBrandingDraft((prev) => ({...prev, heroTitle: e.target.value}))
+                    }
+                    className="w-full rounded-lg border border-white/10 bg-[#09090B] px-3 py-2 text-zinc-100 focus:border-violet-500 focus:outline-none"
+                  />
+                </label>
+
+                <label className="space-y-1 sm:col-span-2">
+                  <span className="text-zinc-400">Deskripsi Banner Beranda</span>
+                  <textarea
+                    rows={3}
+                    maxLength={400}
+                    value={brandingDraft.heroSubtitle}
+                    onChange={(e) =>
+                      setBrandingDraft((prev) => ({...prev, heroSubtitle: e.target.value}))
+                    }
+                    className="w-full rounded-lg border border-white/10 bg-[#09090B] px-3 py-2 text-zinc-100 focus:border-violet-500 focus:outline-none"
+                  />
+                </label>
+
+                <label className="space-y-1">
+                  <span className="text-zinc-400">Tema Bawaan Pengunjung Baru</span>
+                  <select
+                    value={brandingDraft.accentTheme}
+                    onChange={(e) =>
+                      setBrandingDraft((prev) => ({
+                        ...prev,
+                        accentTheme: e.target.value as ThemePreset,
+                      }))
+                    }
+                    className="w-full rounded-lg border border-white/10 bg-[#09090B] px-3 py-2 text-zinc-100 focus:border-violet-500 focus:outline-none"
+                  >
+                    <option value="obsidian-violet">Obsidian Ungu (Standar)</option>
+                    <option value="midnight-electric">Biru Elektrik Malam</option>
+                    <option value="oled-pure">Hitam OLED Murni</option>
+                  </select>
+                </label>
+
+                <label className="space-y-1">
+                  <span className="text-zinc-400">Catatan Footer Aplikasi</span>
+                  <input
+                    type="text"
+                    maxLength={200}
+                    value={brandingDraft.footerNote}
+                    onChange={(e) =>
+                      setBrandingDraft((prev) => ({...prev, footerNote: e.target.value}))
+                    }
+                    className="w-full rounded-lg border border-white/10 bg-[#09090B] px-3 py-2 text-zinc-100 focus:border-violet-500 focus:outline-none"
+                  />
+                </label>
+              </div>
+
+              {/* Other Display Toggles */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs border-t border-white/[0.06] pt-4">
+                <label className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-[#09090B] px-4 py-3 cursor-pointer">
+                  <span className="text-zinc-200 font-medium">
+                    Tampilkan Musik Unggulan di Beranda
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={brandingDraft.showFeaturedSection}
+                    onChange={(e) =>
+                      setBrandingDraft((prev) => ({
+                        ...prev,
+                        showFeaturedSection: e.target.checked,
+                      }))
+                    }
+                    className="rounded accent-violet-600"
+                  />
+                </label>
+                <label className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-[#09090B] px-4 py-3 cursor-pointer">
+                  <span className="text-zinc-200 font-medium">
+                    Tampilkan Rekomendasi Playlist di Beranda
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={brandingDraft.showRecommendedPlaylists}
+                    onChange={(e) =>
+                      setBrandingDraft((prev) => ({
+                        ...prev,
+                        showRecommendedPlaylists: e.target.checked,
+                      }))
+                    }
+                    className="rounded accent-violet-600"
+                  />
+                </label>
+              </div>
+
+              {overallBrandingProgress !== null && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="rounded-xl border border-violet-500/35 bg-violet-950/20 p-4 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-3 text-xs">
+                    <div className="flex items-center gap-2 text-zinc-100 font-medium min-w-0">
+                      <Loader2 size={14} className="animate-spin text-violet-400 shrink-0" />
+                      <span className="truncate">
+                        {brandingStageLabel || 'Menyimpan pengaturan...'}
+                      </span>
+                    </div>
+                    <span className="font-mono-tabular text-sm font-bold text-violet-300 shrink-0">
+                      {overallBrandingProgress.percent}%
+                    </span>
+                  </div>
+                  <div className="h-2.5 w-full rounded-full bg-white/10 overflow-hidden">
+                    <div
+                      className="h-full bg-gradient-to-r from-violet-500 to-blue-500 transition-all duration-150"
+                      style={{width: `${overallBrandingProgress.percent}%`}}
+                    />
+                  </div>
+                  {overallBrandingProgress.totalBytes > 0 && (
+                    <p className="text-[11px] text-zinc-400 font-mono-tabular">
+                      Terkirim {formatBytesCompact(overallBrandingProgress.loadedBytes)} dari{' '}
+                      {formatBytesCompact(overallBrandingProgress.totalBytes)}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {brandingError && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2.5 rounded-xl border border-rose-500/35 bg-rose-950/30 p-3.5 text-xs text-rose-200"
+                >
+                  <AlertCircle size={16} className="shrink-0 text-rose-400 mt-0.5" />
+                  <span>{brandingError}</span>
+                </div>
+              )}
+
+              {brandingSuccess && (
+                <div
+                  role="status"
+                  className="flex items-start gap-2.5 rounded-xl border border-emerald-500/35 bg-emerald-950/30 p-3.5 text-xs text-emerald-200"
+                >
+                  <CheckCircle2 size={16} className="shrink-0 text-emerald-400 mt-0.5" />
+                  <span>{brandingSuccess}</span>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                {confirmResetBranding ? (
+                  <div className="flex items-center gap-2 text-xs">
+                    <span className="text-rose-300">Reset semua pengaturan banner &amp; ikon?</span>
+                    <button
+                      type="button"
+                      disabled={savingBranding}
+                      onClick={() => void handleResetAllBranding()}
+                      className="rounded-lg bg-rose-600 px-3 py-1.5 font-semibold text-white hover:bg-rose-500 cursor-pointer"
+                    >
+                      Ya, Reset
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmResetBranding(false)}
+                      className="rounded-lg border border-white/12 px-3 py-1.5 text-zinc-300 cursor-pointer"
+                    >
+                      Batal
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={savingBranding}
+                    onClick={() => setConfirmResetBranding(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2 text-xs font-medium text-rose-200 hover:bg-rose-500/20 disabled:opacity-40 cursor-pointer"
+                  >
+                    <RotateCcw size={13} />
+                    <span>Kembalikan ke Bawaan</span>
+                  </button>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={savingBranding}
+                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-blue-600 px-5 py-2.5 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                >
+                  {savingBranding ? (
+                    <>
+                      <Loader2 size={15} className="animate-spin" />
+                      <span className="font-mono-tabular">
+                        Menyimpan... {overallBrandingProgress?.percent ?? 80}%
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <Check size={15} />
+                      <span>Simpan Pengaturan Banner, Ikon &amp; Situs</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          )}
         </section>
       )}
 

@@ -126,17 +126,23 @@ export const SemuaLaguPage: React.FC<SemuaLaguPageProps> = ({
       </div>
 
       <div className="rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] p-2 sm:p-3 space-y-0.5">
-        {sortedTracks.map((track, idx) => (
-          <TrackRow
-            key={track.id}
-            track={track}
-            index={idx}
-            contextList={sortedTracks}
-            onAddToPlaylist={onAddToPlaylist}
-            onNavigateArtist={onSelectArtist}
-            onNavigateAlbum={onSelectAlbum}
-          />
-        ))}
+        {sortedTracks.length === 0 ? (
+          <div className="px-4 py-12 text-center text-sm text-zinc-400">
+            Belum ada lagu di katalog. Silakan unggah lagu melalui menu Login Admin.
+          </div>
+        ) : (
+          sortedTracks.map((track, idx) => (
+            <TrackRow
+              key={track.id}
+              track={track}
+              index={idx}
+              contextList={sortedTracks}
+              onAddToPlaylist={onAddToPlaylist}
+              onNavigateArtist={onSelectArtist}
+              onNavigateAlbum={onSelectAlbum}
+            />
+          ))
+        )}
       </div>
     </div>
   );

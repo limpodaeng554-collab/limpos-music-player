@@ -20,6 +20,7 @@ interface PlayerContextValue {
   setIsQueueOpen: (open: boolean) => void;
 
   playTrack: (track: Track, contextList?: Track[]) => void;
+  cueTrack: (track: Track, contextList?: Track[]) => void;
   playQueueAt: (index: number) => void;
   togglePlay: () => void;
   nextTrack: () => void;
@@ -44,7 +45,7 @@ export const PlayerProvider: React.FC<{
   children: React.ReactNode;
   onFocusSearch?: () => void;
 }> = ({children, onFocusSearch}) => {
-  const {settings, updateAppSettings, recordTrackPlay, showToast} = useLibrary();
+  const {settings, siteBranding, updateAppSettings, recordTrackPlay, showToast} = useLibrary();
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [queue, setQueue] = useState<Track[]>([]);
@@ -119,6 +120,10 @@ export const PlayerProvider: React.FC<{
             }
             setIsPlaying(false);
             setIsBuffering(false);
+            if (err instanceof DOMException && err.name === 'NotAllowedError') {
+              setAudioError(`Ketuk tombol Putar untuk memulai "${track.title}".`);
+              return;
+            }
             setAudioError(
               `Tidak dapat memutar "${track.title}". Periksa koneksi internet atau ketersediaan berkas audio.`,
             );
@@ -277,8 +282,9 @@ export const PlayerProvider: React.FC<{
 
   // Update Media Session & Document Title
   useEffect(() => {
+    const appTitle = siteBranding.siteName || "LIMPO'S MUSIC PLAYER";
     if (currentTrack) {
-      document.title = `${currentTrack.title} — ${currentTrack.artist} | LIMPO'S MUSIC PLAYER`;
+      document.title = `${currentTrack.title} — ${currentTrack.artist} | ${appTitle}`;
       if ('mediaSession' in navigator) {
         navigator.mediaSession.metadata = new MediaMetadata({
           title: currentTrack.title,
@@ -296,9 +302,9 @@ export const PlayerProvider: React.FC<{
         });
       }
     } else {
-      document.title = "LIMPO'S MUSIC PLAYER";
+      document.title = appTitle;
     }
-  }, [currentTrack]);
+  }, [currentTrack, siteBranding.siteName]);
 
   const playTrack = useCallback(
     (track: Track, contextList?: Track[]) => {
@@ -314,6 +320,31 @@ export const PlayerProvider: React.FC<{
     },
     [loadAndPlayIndex],
   );
+
+  const cueTrack = useCallback((track: Track, contextList?: Track[]) => {
+    const list = contextList && contextList.length > 0 ? [...contextList] : [track];
+    let idx = list.findIndex((t) => t.id === track.id);
+    if (idx === -1) {
+      list.unshift(track);
+      idx = 0;
+    }
+    setQueue(list);
+    setCurrentIndex(idx);
+    const audio = audioRef.current;
+    if (audio) {
+      const resolvedUrl = resolveAssetUrl(track.audioUrl);
+      if (resolvedUrl) {
+        audio.pause();
+        audio.src = resolvedUrl;
+        audio.load();
+      }
+    }
+    setIsPlaying(false);
+    setIsBuffering(false);
+    setAudioError(null);
+    setCurrentTime(0);
+    setDuration(track.duration || 0);
+  }, []);
 
   const playQueueAt = useCallback(
     (index: number) => {
@@ -601,6 +632,7 @@ export const PlayerProvider: React.FC<{
     isQueueOpen,
     setIsQueueOpen,
     playTrack,
+    cueTrack,
     playQueueAt,
     togglePlay,
     nextTrack,

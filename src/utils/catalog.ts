@@ -1,6 +1,6 @@
 import {MusicCatalog, RecommendedPlaylist, Track} from '../types/music';
 
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '2.0.0';
 
 /**
  * Resolves relative asset paths (e.g. "music/senja-elektrik.mp3" or "covers/hero.jpg")

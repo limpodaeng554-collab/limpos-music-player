@@ -161,6 +161,122 @@
         }
       },
       "required": ["uid", "email", "role", "createdAt", "updatedAt"]
+    },
+    "SiteBranding": {
+      "title": "SiteBranding",
+      "description": "Pengaturan banner beranda, ikon aplikasi, nama situs, tema bawaan, dan opsi tampilan publik yang dikelola Administrator.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "ID dokumen pengaturan ('branding').",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "siteName": {
+          "type": "string",
+          "description": "Nama aplikasi utama.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "libraryName": {
+          "type": "string",
+          "description": "Nama perpustakaan musik pada banner beranda.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "heroKicker": {
+          "type": "string",
+          "description": "Teks pengantar kecil di atas judul banner beranda.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "heroTitle": {
+          "type": "string",
+          "description": "Judul utama pada hero banner beranda.",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "heroSubtitle": {
+          "type": "string",
+          "description": "Subjudul deskripsi pada hero banner beranda.",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "bannerUrl": {
+          "type": "string",
+          "description": "URL HTTPS atau jalur relatif gambar banner beranda.",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "bannerPublicId": {
+          "type": "string",
+          "description": "Public ID Cloudinary untuk gambar banner (opsional).",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "^[a-zA-Z0-9_\\-./]+$"
+        },
+        "iconUrl": {
+          "type": "string",
+          "description": "URL HTTPS atau jalur relatif gambar ikon/logo kustom (opsional).",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "iconPublicId": {
+          "type": "string",
+          "description": "Public ID Cloudinary untuk ikon kustom (opsional).",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "^[a-zA-Z0-9_\\-./]+$"
+        },
+        "accentTheme": {
+          "type": "string",
+          "description": "Tema warna bawaan aplikasi.",
+          "enum": ["obsidian-violet", "midnight-electric", "oled-pure"]
+        },
+        "showFeaturedSection": {
+          "type": "boolean",
+          "description": "Menampilkan bagian Musik Unggulan di halaman Beranda."
+        },
+        "showRecommendedPlaylists": {
+          "type": "boolean",
+          "description": "Menampilkan bagian Rekomendasi Playlist di halaman Beranda."
+        },
+        "footerNote": {
+          "type": "string",
+          "description": "Catatan kaki aplikasi pada halaman Pengaturan dan Tentang.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "updatedByUid": {
+          "type": "string",
+          "description": "UID Administrator yang terakhir memperbarui pengaturan.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu server saat pengaturan terakhir diperbarui."
+        }
+      },
+      "required": [
+        "id",
+        "siteName",
+        "libraryName",
+        "heroKicker",
+        "heroTitle",
+        "heroSubtitle",
+        "bannerUrl",
+        "accentTheme",
+        "showFeaturedSection",
+        "showRecommendedPlaylists",
+        "footerNote",
+        "updatedByUid",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -175,6 +291,12 @@
         "$ref": "#/entities/AdminUser"
       },
       "description": "Koleksi khusus Administrator terverifikasi untuk RBAC tanpa klaim token khusus; PII terlindungi."
+    },
+    "/site_settings/{settingId}": {
+      "schema": {
+        "$ref": "#/entities/SiteBranding"
+      },
+      "description": "Pengaturan banner beranda, ikon aplikasi, judul, dan tampilan publik yang dapat dibaca semua pengunjung via get('branding') dan hanya diubah oleh Administrator terverifikasi."
     }
   }
 }

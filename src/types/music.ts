@@ -61,6 +61,23 @@ export interface AppSettings {
   autoPlayNext: boolean;
 }
 
+export interface SiteBranding {
+  id: string;
+  siteName: string;
+  libraryName: string;
+  heroKicker: string;
+  heroTitle: string;
+  heroSubtitle: string;
+  bannerUrl: string;
+  bannerPublicId?: string;
+  iconUrl?: string;
+  iconPublicId?: string;
+  accentTheme: ThemePreset;
+  showFeaturedSection: boolean;
+  showRecommendedPlaylists: boolean;
+  footerNote: string;
+}
+
 export type PageId =
   | 'beranda'
   | 'jelajahi'
@@ -80,4 +97,5 @@ export interface NavigationState {
   selectedArtist?: string;
   selectedGenre?: string;
   selectedPlaylistId?: string;
+  adminTab?: 'tracks' | 'branding';
 }

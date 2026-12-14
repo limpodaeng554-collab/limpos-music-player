@@ -11,6 +11,7 @@ import {
   RefreshCw,
   Repeat,
   Repeat1,
+  Share2,
   Shuffle,
   SkipBack,
   SkipForward,
@@ -57,7 +58,7 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
     retryCurrentTrack,
     clearAudioError,
   } = usePlayer();
-  const {favoriteIds, toggleFavoriteTrack} = useLibrary();
+  const {favoriteIds, toggleFavoriteTrack, openShareTrack} = useLibrary();
   const [mobileExpanded, setMobileExpanded] = useState(false);
 
   const isLiked = currentTrack ? favoriteIds.has(currentTrack.id) : false;
@@ -161,16 +162,26 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
                   {currentTrack.artist} · {currentTrack.genre}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => void toggleFavoriteTrack(currentTrack.id)}
-                className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl cursor-pointer ${
-                  isLiked ? 'text-violet-400' : 'text-zinc-400'
-                }`}
-                aria-label={isLiked ? 'Hapus dari favorit' : 'Tambahkan ke favorit'}
-              >
-                <Heart size={22} fill={isLiked ? 'currentColor' : 'none'} />
-              </button>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => openShareTrack(currentTrack)}
+                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-zinc-400 hover:text-violet-300 cursor-pointer"
+                  aria-label="Bagikan lagu"
+                >
+                  <Share2 size={20} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void toggleFavoriteTrack(currentTrack.id)}
+                  className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl cursor-pointer ${
+                    isLiked ? 'text-violet-400' : 'text-zinc-400'
+                  }`}
+                  aria-label={isLiked ? 'Hapus dari favorit' : 'Tambahkan ke favorit'}
+                >
+                  <Heart size={22} fill={isLiked ? 'currentColor' : 'none'} />
+                </button>
+              </div>
             </div>
 
             {/* Seek Slider */}
@@ -401,6 +412,15 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
                   title={isLiked ? 'Hapus dari Favorit' : 'Tambahkan ke Favorit'}
                 >
                   <Heart size={17} fill={isLiked ? 'currentColor' : 'none'} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openShareTrack(currentTrack)}
+                  className="p-2 rounded-lg text-zinc-500 hover:text-violet-300 transition-colors cursor-pointer"
+                  aria-label={`Bagikan ${currentTrack.title}`}
+                  title="Bagikan Lagu"
+                >
+                  <Share2 size={17} />
                 </button>
               </>
             ) : (

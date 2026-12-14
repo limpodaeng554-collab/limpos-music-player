@@ -2,21 +2,27 @@ import {User} from 'firebase/auth';
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
+  DocumentData,
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   query,
+  QuerySnapshot,
   serverTimestamp,
   setDoc,
   updateDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import {
   auth,
   BOOTSTRAP_ADMIN_EMAIL,
   db,
   handleFirestoreError,
+  logFirestoreError,
   OperationType,
 } from '../firebase';
 import {Track} from '../types/music';
@@ -61,68 +67,95 @@ export interface FirestoreCatalogResult {
   createdAtMap: Record<string, number>;
 }
 
+function parseCatalogQuerySnapshot(
+  snap: QuerySnapshot<DocumentData>,
+): FirestoreCatalogResult {
+  const items: {track: Track; createdMs: number}[] = [];
+
+  snap.forEach((docSnap) => {
+    const d = docSnap.data();
+    if (
+      typeof d.id === 'string' &&
+      typeof d.title === 'string' &&
+      typeof d.audioUrl === 'string' &&
+      typeof d.cover === 'string'
+    ) {
+      const createdMs =
+        d.createdAt && typeof d.createdAt.toMillis === 'function'
+          ? d.createdAt.toMillis()
+          : 0;
+      items.push({
+        createdMs,
+        track: {
+          id: d.id,
+          title: d.title,
+          artist: typeof d.artist === 'string' ? d.artist : 'Artis Tidak Diketahui',
+          album: typeof d.album === 'string' ? d.album : 'Single',
+          genre: typeof d.genre === 'string' ? d.genre : 'Lainnya',
+          duration: typeof d.duration === 'number' && d.duration > 0 ? d.duration : 180,
+          cover: d.cover,
+          audioUrl: d.audioUrl,
+          audioPublicId:
+            typeof d.audioPublicId === 'string' && d.audioPublicId.trim()
+              ? d.audioPublicId.trim()
+              : undefined,
+          coverPublicId:
+            typeof d.coverPublicId === 'string' && d.coverPublicId.trim()
+              ? d.coverPublicId.trim()
+              : undefined,
+          year: typeof d.year === 'number' ? d.year : undefined,
+          featured: Boolean(d.featured),
+          license: typeof d.license === 'string' ? d.license : undefined,
+        },
+      });
+    }
+  });
+
+  items.sort((a, b) => b.createdMs - a.createdMs);
+  const createdAtMap: Record<string, number> = {};
+  items.forEach((item) => {
+    createdAtMap[item.track.id] = item.createdMs;
+  });
+
+  return {
+    tracks: items.map((i) => i.track),
+    createdAtMap,
+  };
+}
+
 export async function fetchFirestoreTracks(): Promise<FirestoreCatalogResult> {
   try {
     const q = query(
       collection(db, CATALOG_COLLECTION),
       where('visibility', '==', 'public'),
-      limit(100),
+      limit(200),
     );
     const snap = await getDocs(q);
-    const items: {track: Track; createdMs: number}[] = [];
-
-    snap.forEach((docSnap) => {
-      const d = docSnap.data();
-      if (
-        typeof d.id === 'string' &&
-        typeof d.title === 'string' &&
-        typeof d.audioUrl === 'string' &&
-        typeof d.cover === 'string'
-      ) {
-        const createdMs =
-          d.createdAt && typeof d.createdAt.toMillis === 'function'
-            ? d.createdAt.toMillis()
-            : 0;
-        items.push({
-          createdMs,
-          track: {
-            id: d.id,
-            title: d.title,
-            artist: typeof d.artist === 'string' ? d.artist : 'Artis Tidak Diketahui',
-            album: typeof d.album === 'string' ? d.album : 'Single',
-            genre: typeof d.genre === 'string' ? d.genre : 'Lainnya',
-            duration: typeof d.duration === 'number' && d.duration > 0 ? d.duration : 180,
-            cover: d.cover,
-            audioUrl: d.audioUrl,
-            audioPublicId:
-              typeof d.audioPublicId === 'string' && d.audioPublicId.trim()
-                ? d.audioPublicId.trim()
-                : undefined,
-            coverPublicId:
-              typeof d.coverPublicId === 'string' && d.coverPublicId.trim()
-                ? d.coverPublicId.trim()
-                : undefined,
-            year: typeof d.year === 'number' ? d.year : undefined,
-            featured: Boolean(d.featured),
-            license: typeof d.license === 'string' ? d.license : undefined,
-          },
-        });
-      }
-    });
-
-    items.sort((a, b) => b.createdMs - a.createdMs);
-    const createdAtMap: Record<string, number> = {};
-    items.forEach((item) => {
-      createdAtMap[item.track.id] = item.createdMs;
-    });
-
-    return {
-      tracks: items.map((i) => i.track),
-      createdAtMap,
-    };
+    return parseCatalogQuerySnapshot(snap);
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, CATALOG_COLLECTION);
   }
+}
+
+export function subscribeFirestoreTracks(
+  onUpdate: (result: FirestoreCatalogResult) => void,
+  onError?: (serializedError: string) => void,
+): () => void {
+  const q = query(
+    collection(db, CATALOG_COLLECTION),
+    where('visibility', '==', 'public'),
+    limit(200),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      onUpdate(parseCatalogQuerySnapshot(snap));
+    },
+    (error) => {
+      const serialized = logFirestoreError(error, OperationType.LIST, CATALOG_COLLECTION);
+      onError?.(serialized);
+    },
+  );
 }
 
 export async function saveTrackToFirestore(
@@ -201,15 +234,11 @@ export async function saveTrackToFirestore(
       duration,
       cover: cleanCover,
       audioUrl: cleanAudio,
+      audioPublicId: cleanAudioPublicId ?? deleteField(),
+      coverPublicId: cleanCoverPublicId ?? deleteField(),
       featured: Boolean(track.featured),
       updatedAt: serverTimestamp(),
     };
-    if (cleanAudioPublicId) {
-      updatePayload.audioPublicId = cleanAudioPublicId;
-    }
-    if (cleanCoverPublicId) {
-      updatePayload.coverPublicId = cleanCoverPublicId;
-    }
     if (cleanYear !== undefined) {
       updatePayload.year = cleanYear;
     }
@@ -272,6 +301,143 @@ export async function deleteTrackFromFirestore(trackId: string): Promise<void> {
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, docPath);
   }
+}
+
+export interface ResetUploadedTracksResult {
+  deletedCount: number;
+  cloudinaryPublicIds: string[];
+}
+
+export async function resetUploadedFirestoreTracks(
+  onProgress?: (percent: number, processed: number, total: number) => void,
+): Promise<ResetUploadedTracksResult> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error('Silakan masuk sebagai Administrator terlebih dahulu.');
+  }
+  if (!currentUser.emailVerified) {
+    throw new Error('Email akun Anda belum terverifikasi. Verifikasi email terlebih dahulu.');
+  }
+
+  const cloudinaryIds = new Set<string>();
+  let deletedCount = 0;
+  let estimatedTotal = 0;
+
+  onProgress?.(5, 0, 0);
+
+  for (let pass = 0; pass < 20; pass += 1) {
+    let snap;
+    try {
+      const q = query(
+        collection(db, CATALOG_COLLECTION),
+        where('visibility', '==', 'public'),
+        limit(250),
+      );
+      snap = await getDocs(q);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, CATALOG_COLLECTION);
+    }
+
+    if (snap.empty) {
+      break;
+    }
+
+    const docs = snap.docs;
+    if (pass === 0) {
+      estimatedTotal = docs.length;
+    } else {
+      estimatedTotal = deletedCount + docs.length;
+    }
+
+    const chunkSize = 50;
+    for (let i = 0; i < docs.length; i += chunkSize) {
+      const chunk = docs.slice(i, i + chunkSize);
+      const batch = writeBatch(db);
+
+      chunk.forEach((docSnap) => {
+        const d = docSnap.data();
+        if (typeof d.audioPublicId === 'string' && d.audioPublicId.trim()) {
+          cloudinaryIds.add(d.audioPublicId.trim());
+        }
+        if (typeof d.coverPublicId === 'string' && d.coverPublicId.trim()) {
+          cloudinaryIds.add(d.coverPublicId.trim());
+        }
+        batch.delete(docSnap.ref);
+      });
+
+      try {
+        await batch.commit();
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, CATALOG_COLLECTION);
+      }
+
+      deletedCount += chunk.length;
+      const denom = Math.max(estimatedTotal, deletedCount, 1);
+      const isLastChunkInLastPass = docs.length < 250 && i + chunk.length >= docs.length;
+      const pct = isLastChunkInLastPass
+        ? 100
+        : Math.min(95, Math.max(10, Math.round((deletedCount / denom) * 95)));
+      onProgress?.(pct, deletedCount, denom);
+    }
+
+    if (docs.length < 250) {
+      break;
+    }
+  }
+
+  onProgress?.(100, deletedCount, deletedCount);
+
+  return {
+    deletedCount,
+    cloudinaryPublicIds: Array.from(cloudinaryIds),
+  };
+}
+
+export async function clearFeaturedFirestoreTracks(): Promise<number> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error('Silakan masuk sebagai Administrator terlebih dahulu.');
+  }
+  if (!currentUser.emailVerified) {
+    throw new Error('Email akun Anda belum terverifikasi. Verifikasi email terlebih dahulu.');
+  }
+
+  let snap;
+  try {
+    const q = query(
+      collection(db, CATALOG_COLLECTION),
+      where('visibility', '==', 'public'),
+      limit(250),
+    );
+    snap = await getDocs(q);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, CATALOG_COLLECTION);
+  }
+
+  const featuredDocs = snap.docs.filter((docSnap) => Boolean(docSnap.data()?.featured));
+  if (featuredDocs.length === 0) {
+    return 0;
+  }
+
+  const chunkSize = 100;
+  for (let i = 0; i < featuredDocs.length; i += chunkSize) {
+    const chunk = featuredDocs.slice(i, i + chunkSize);
+    const batch = writeBatch(db);
+    chunk.forEach((docSnap) => {
+      batch.update(docSnap.ref, {
+        featured: false,
+        updatedAt: serverTimestamp(),
+      });
+    });
+
+    try {
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, CATALOG_COLLECTION);
+    }
+  }
+
+  return featuredDocs.length;
 }
 
 export function formatAdminFirestoreError(err: unknown): string {

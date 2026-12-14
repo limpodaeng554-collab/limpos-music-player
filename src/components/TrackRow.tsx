@@ -1,5 +1,5 @@
 import React from 'react';
-import {Heart, ListEnd, ListPlus, Pause, Play} from 'lucide-react';
+import {Heart, ListEnd, ListPlus, Pause, Play, Share2} from 'lucide-react';
 import {useLibrary} from '../context/LibraryContext';
 import {usePlayer} from '../context/PlayerContext';
 import {Track} from '../types/music';
@@ -26,7 +26,7 @@ export const TrackRow: React.FC<TrackRowProps> = ({
   extraActions,
 }) => {
   const {currentTrack, isPlaying, playTrack, togglePlay, addToQueue} = usePlayer();
-  const {favoriteIds, toggleFavoriteTrack} = useLibrary();
+  const {favoriteIds, toggleFavoriteTrack, openShareTrack} = useLibrary();
 
   const isCurrent = currentTrack?.id === track.id;
   const isLiked = favoriteIds.has(track.id);
@@ -153,6 +153,16 @@ export const TrackRow: React.FC<TrackRowProps> = ({
           title="Simpan ke Playlist"
         >
           <ListPlus size={16} />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => openShareTrack(track)}
+          className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-zinc-500 hover:text-violet-300 transition-colors cursor-pointer"
+          aria-label={`Bagikan lagu ${track.title}`}
+          title="Bagikan Lagu"
+        >
+          <Share2 size={16} />
         </button>
 
         <span className="w-11 text-right font-mono-tabular text-xs text-zinc-400">

@@ -20,7 +20,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
   onSelectArtist,
   onAddToPlaylist,
 }) => {
-  const {catalog, tracks, trackMap} = useLibrary();
+  const {catalog, tracks, trackMap, siteBranding} = useLibrary();
   const {playTrack} = usePlayer();
 
   const featuredTracks = tracks.filter((t) => t.featured);
@@ -86,15 +86,13 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
         <div className="lg:col-span-7 flex flex-col justify-between rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] p-6 sm:p-8">
           <div>
             <p className="text-xs font-medium text-violet-400 tracking-wide">
-              Perpustakaan Musik Bersama · Edisi Gratis Rp0
+              {siteBranding.heroKicker}
             </p>
             <h1 className="mt-3 font-display text-3xl sm:text-4xl font-bold tracking-tight text-white [text-wrap:balance]">
-              Dengarkan Koleksi Musik Terkurasi Tanpa Batas dan Tanpa Iklan
+              {siteBranding.heroTitle}
             </h1>
             <p className="mt-4 max-w-xl text-sm sm:text-base leading-relaxed text-zinc-400">
-              Akses katalog musik bersama secara daring langsung dari peramban. Susun playlist
-              pribadi, tandai lagu favorit, dan atur antrean pemutaran yang tersimpan aman di
-              perangkat Anda.
+              {siteBranding.heroSubtitle}
             </p>
           </div>
 
@@ -106,7 +104,9 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-violet-600/20 hover:opacity-95 disabled:opacity-40 transition-opacity whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Play size={16} fill="currentColor" />
-              <span>Putar Koleksi Unggulan</span>
+              <span>
+                {featuredTracks.length > 0 ? 'Putar Koleksi Unggulan' : 'Putar Semua Lagu'}
+              </span>
             </button>
             <button
               type="button"
@@ -130,8 +130,8 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
 
         <div className="lg:col-span-5 relative overflow-hidden rounded-2xl border border-white/[0.08] min-h-[220px] lg:min-h-[300px]">
           <ArtworkImage
-            src={catalog?.heroCover || 'covers/hero-studio.jpg'}
-            alt="Studio LIMPO'S MUSIC PLAYER"
+            src={siteBranding.bannerUrl || catalog?.heroCover || 'covers/hero-studio.jpg'}
+            alt={siteBranding.siteName}
             className="h-full w-full lg:h-full object-cover"
             iconSize={48}
           />
@@ -139,7 +139,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           <div className="absolute bottom-0 left-0 right-0 p-6">
             <p className="text-xs text-zinc-300">Katalog Pusat Aktif</p>
             <p className="mt-1 font-display text-lg font-semibold text-white">
-              {catalog?.libraryName || "LIMPO'S MUSIC LIBRARY"}
+              {siteBranding.libraryName || catalog?.libraryName || "LIMPO'S MUSIC LIBRARY"}
             </p>
             <p className="mt-0.5 text-xs text-zinc-400 font-mono-tabular">
               Pembaruan {catalog?.updatedAt || '2026'} · {tracks.length} lagu siap diputar
@@ -193,7 +193,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
       </section>
 
       {/* Musik Unggulan */}
-      {featuredTracks.length > 0 && (
+      {siteBranding.showFeaturedSection && featuredTracks.length > 0 && (
         <section>
           <div className="flex items-center justify-between gap-4 mb-5">
             <div>
@@ -269,21 +269,41 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           </button>
         </div>
         <div className="rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] p-2 sm:p-3 space-y-0.5">
-          {latestTracks.map((track, idx) => (
-            <TrackRow
-              key={track.id}
-              track={track}
-              index={idx}
-              contextList={latestTracks}
-              onAddToPlaylist={onAddToPlaylist}
-              onNavigateArtist={onSelectArtist}
-              onNavigateAlbum={onSelectAlbum}
-            />
-          ))}
+          {latestTracks.length === 0 ? (
+            <div className="px-4 py-10 text-center space-y-3">
+              <p className="text-sm font-medium text-zinc-200">
+                Belum ada lagu di katalog perpustakaan bersama.
+              </p>
+              <p className="text-xs text-zinc-400">
+                Administrator dapat mengunggah file MP3 dan sampul album melalui dashboard Admin.
+              </p>
+              <button
+                type="button"
+                onClick={() => onNavigate('admin')}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 px-4 py-2 text-xs font-semibold text-white hover:bg-violet-500 transition-colors cursor-pointer"
+              >
+                <span>Buka Login Admin</span>
+                <ArrowRight size={13} />
+              </button>
+            </div>
+          ) : (
+            latestTracks.map((track, idx) => (
+              <TrackRow
+                key={track.id}
+                track={track}
+                index={idx}
+                contextList={latestTracks}
+                onAddToPlaylist={onAddToPlaylist}
+                onNavigateArtist={onSelectArtist}
+                onNavigateAlbum={onSelectAlbum}
+              />
+            ))
+          )}
         </div>
       </section>
 
       {/* Album & Artis Highlights */}
+      {(albums.length > 0 || artists.length > 0) && (
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         <div>
           <div className="flex items-center justify-between mb-4">
@@ -361,9 +381,10 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           </div>
         </div>
       </section>
+      )}
 
       {/* Rekomendasi Playlist */}
-      {catalog && catalog.recommendedPlaylists.length > 0 && (
+      {siteBranding.showRecommendedPlaylists && catalog && catalog.recommendedPlaylists.length > 0 && (
         <section>
           <div className="flex items-center justify-between mb-4">
             <div>

@@ -116,32 +116,38 @@ export const ArtisPage: React.FC<ArtisPageProps> = ({
         </p>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
-        {artists.map((artist) => (
-          <button
-            key={artist.name}
-            type="button"
-            onClick={() => onSelectArtist(artist.name)}
-            className="group flex flex-col items-center rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] p-5 text-center hover:border-blue-500/40 transition-colors cursor-pointer"
-          >
-            <ArtworkImage
-              src={artist.cover}
-              alt={artist.name}
-              className="h-28 w-28 rounded-full border border-white/10 transition-transform duration-300 group-hover:scale-[1.04]"
-              iconSize={32}
-            />
-            <p className="mt-4 w-full truncate font-display text-base font-semibold text-white">
-              {artist.name}
-            </p>
-            <p className="mt-1 w-full truncate text-xs text-zinc-400">
-              {Array.from(artist.genres).join(' / ')}
-            </p>
-            <p className="mt-1 text-[11px] text-zinc-500 font-mono-tabular">
-              {artist.tracks.length} lagu · {artist.albums.size} album
-            </p>
-          </button>
-        ))}
-      </div>
+      {artists.length === 0 ? (
+        <div className="rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] px-6 py-12 text-center text-sm text-zinc-400">
+          Belum ada artis di katalog. Daftar artis akan muncul setelah lagu diunggah.
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
+          {artists.map((artist) => (
+            <button
+              key={artist.name}
+              type="button"
+              onClick={() => onSelectArtist(artist.name)}
+              className="group flex flex-col items-center rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] p-5 text-center hover:border-blue-500/40 transition-colors cursor-pointer"
+            >
+              <ArtworkImage
+                src={artist.cover}
+                alt={artist.name}
+                className="h-28 w-28 rounded-full border border-white/10 transition-transform duration-300 group-hover:scale-[1.04]"
+                iconSize={32}
+              />
+              <p className="mt-4 w-full truncate font-display text-base font-semibold text-white">
+                {artist.name}
+              </p>
+              <p className="mt-1 w-full truncate text-xs text-zinc-400">
+                {Array.from(artist.genres).join(' / ')}
+              </p>
+              <p className="mt-1 text-[11px] text-zinc-500 font-mono-tabular">
+                {artist.tracks.length} lagu · {artist.albums.size} album
+              </p>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 };

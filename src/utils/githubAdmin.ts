@@ -201,6 +201,7 @@ export async function uploadAssetToGitHubRepo(
   session: VerifiedGitHubSession,
   folder: 'music' | 'covers',
   file: File,
+  onProgress?: (percent: number) => void,
 ): Promise<string> {
   if (file.size > MAX_DIRECT_GITHUB_UPLOAD_BYTES) {
     throw new Error(
@@ -216,6 +217,7 @@ export async function uploadAssetToGitHubRepo(
     throw new Error('File sampul harus berformat .jpg, .jpeg, .png, atau .webp.');
   }
 
+  onProgress?.(5);
   const {owner, repo} = parseRepoSlug(session.repoSlug);
   const targetPath = `public/${folder}/${safeName}`;
 
@@ -230,28 +232,49 @@ export async function uploadAssetToGitHubRepo(
     existingSha = existing.sha;
   }
 
+  onProgress?.(15);
   const contentBase64 = await fileToBase64(file);
-  const putRes = await fetch(
-    `https://api.github.com/repos/${owner}/${repo}/contents/${targetPath}`,
-    {
-      method: 'PUT',
-      headers: {
-        ...githubHeaders(session.token),
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        message: `Unggah aset ${folder}/${safeName} melalui Panel Admin`,
-        content: contentBase64,
-        branch: session.branch,
-        ...(existingSha ? {sha: existingSha} : {}),
-      }),
-    },
-  );
+  const payload = JSON.stringify({
+    message: `Unggah aset ${folder}/${safeName} melalui Panel Admin`,
+    content: contentBase64,
+    branch: session.branch,
+    ...(existingSha ? {sha: existingSha} : {}),
+  });
 
-  if (!putRes.ok) {
-    const errBody = (await putRes.json().catch(() => ({}))) as {message?: string};
-    throw new Error(errBody.message || `Gagal mengunggah ${safeName} ke GitHub (HTTP ${putRes.status}).`);
-  }
+  await new Promise<void>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', `https://api.github.com/repos/${owner}/${repo}/contents/${targetPath}`, true);
+    xhr.setRequestHeader('Authorization', `Bearer ${session.token}`);
+    xhr.setRequestHeader('Accept', 'application/vnd.github+json');
+    xhr.setRequestHeader('X-GitHub-Api-Version', '2022-11-28');
+    xhr.setRequestHeader('Content-Type', 'application/json');
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        const pct = Math.min(99, Math.max(15, Math.round(15 + (event.loaded / event.total) * 84)));
+        onProgress?.(pct);
+      }
+    };
+
+    xhr.onerror = () => reject(new Error(`Koneksi terputus saat mengunggah ${safeName} ke GitHub.`));
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        onProgress?.(100);
+        resolve();
+        return;
+      }
+      let msg = `Gagal mengunggah ${safeName} ke GitHub (HTTP ${xhr.status}).`;
+      try {
+        const errBody = JSON.parse(xhr.responseText) as {message?: string};
+        if (errBody.message) msg = errBody.message;
+      } catch {
+        // ignore JSON parse error
+      }
+      reject(new Error(msg));
+    };
+
+    xhr.send(payload);
+  });
 
   return `${folder}/${safeName}`;
 }

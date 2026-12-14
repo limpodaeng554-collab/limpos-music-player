@@ -100,26 +100,32 @@ export const GenrePage: React.FC<GenrePageProps> = ({
         </p>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {genres.map((g) => (
-          <button
-            key={g.name}
-            type="button"
-            onClick={() => onSelectGenre(g.name)}
-            className="flex items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] p-5 text-left hover:border-violet-500/40 transition-colors cursor-pointer"
-          >
-            <div className="min-w-0">
-              <h2 className="font-display text-lg font-semibold text-white truncate">{g.name}</h2>
-              <p className="mt-1 text-xs text-zinc-400 font-mono-tabular">
-                {g.tracks.length} lagu · {formatDuration(g.totalDuration)}
-              </p>
-            </div>
-            <div className="h-11 w-11 shrink-0 rounded-xl bg-gradient-to-br from-violet-600/20 to-blue-600/20 border border-white/10 flex items-center justify-center text-violet-300">
-              <Music2 size={20} />
-            </div>
-          </button>
-        ))}
-      </div>
+      {genres.length === 0 ? (
+        <div className="rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] px-6 py-12 text-center text-sm text-zinc-400">
+          Belum ada genre di katalog. Kategori genre akan muncul setelah lagu diunggah.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {genres.map((g) => (
+            <button
+              key={g.name}
+              type="button"
+              onClick={() => onSelectGenre(g.name)}
+              className="flex items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] p-5 text-left hover:border-violet-500/40 transition-colors cursor-pointer"
+            >
+              <div className="min-w-0">
+                <h2 className="font-display text-lg font-semibold text-white truncate">{g.name}</h2>
+                <p className="mt-1 text-xs text-zinc-400 font-mono-tabular">
+                  {g.tracks.length} lagu · {formatDuration(g.totalDuration)}
+                </p>
+              </div>
+              <div className="h-11 w-11 shrink-0 rounded-xl bg-gradient-to-br from-violet-600/20 to-blue-600/20 border border-white/10 flex items-center justify-center text-violet-300">
+                <Music2 size={20} />
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 };

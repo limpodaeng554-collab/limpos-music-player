@@ -133,41 +133,47 @@ export const AlbumPage: React.FC<AlbumPageProps> = ({
         </p>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
-        {albums.map((album) => {
-          const totalDur = album.tracks.reduce((sum, t) => sum + t.duration, 0);
-          return (
-            <div
-              key={album.name}
-              className="group rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] p-3.5 hover:border-violet-500/40 transition-colors"
-            >
-              <button
-                type="button"
-                onClick={() => onSelectAlbum(album.name)}
-                className="relative aspect-square w-full overflow-hidden rounded-xl cursor-pointer"
+      {albums.length === 0 ? (
+        <div className="rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] px-6 py-12 text-center text-sm text-zinc-400">
+          Belum ada album di katalog. Album akan muncul otomatis setelah lagu diunggah.
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
+          {albums.map((album) => {
+            const totalDur = album.tracks.reduce((sum, t) => sum + t.duration, 0);
+            return (
+              <div
+                key={album.name}
+                className="group rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] p-3.5 hover:border-violet-500/40 transition-colors"
               >
-                <ArtworkImage
-                  src={album.cover}
-                  alt={album.name}
-                  className="h-full w-full transition-transform duration-300 group-hover:scale-[1.03]"
-                  iconSize={36}
-                />
-              </button>
-              <button
-                type="button"
-                onClick={() => onSelectAlbum(album.name)}
-                className="mt-3 block w-full truncate text-left font-display text-sm font-semibold text-white hover:text-violet-300 cursor-pointer"
-              >
-                {album.name}
-              </button>
-              <p className="mt-0.5 truncate text-xs text-zinc-400">{album.artist}</p>
-              <p className="mt-1 text-[11px] text-zinc-500 font-mono-tabular">
-                {album.tracks.length} lagu · {formatDuration(totalDur)}
-              </p>
-            </div>
-          );
-        })}
-      </div>
+                <button
+                  type="button"
+                  onClick={() => onSelectAlbum(album.name)}
+                  className="relative aspect-square w-full overflow-hidden rounded-xl cursor-pointer"
+                >
+                  <ArtworkImage
+                    src={album.cover}
+                    alt={album.name}
+                    className="h-full w-full transition-transform duration-300 group-hover:scale-[1.03]"
+                    iconSize={36}
+                  />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectAlbum(album.name)}
+                  className="mt-3 block w-full truncate text-left font-display text-sm font-semibold text-white hover:text-violet-300 cursor-pointer"
+                >
+                  {album.name}
+                </button>
+                <p className="mt-0.5 truncate text-xs text-zinc-400">{album.artist}</p>
+                <p className="mt-1 text-[11px] text-zinc-500 font-mono-tabular">
+                  {album.tracks.length} lagu · {formatDuration(totalDur)}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 };

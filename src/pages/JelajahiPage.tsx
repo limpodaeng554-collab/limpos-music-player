@@ -159,7 +159,9 @@ export const JelajahiPage: React.FC<JelajahiPageProps> = ({
       </section>
 
       {/* Genre Shortcut Cards */}
-      {!searchQuery.trim() && catalog && (
+      {!searchQuery.trim() &&
+        catalog &&
+        (catalog.recommendedPlaylists.length > 0 || genres.length > 1) && (
         <section>
           <h2 className="font-display text-lg font-semibold text-white mb-4">
             Kurasi Suasana &amp; Genre

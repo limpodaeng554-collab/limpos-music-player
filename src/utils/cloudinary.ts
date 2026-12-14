@@ -35,11 +35,29 @@ export function getCloudinaryFrontendConfig(): CloudinaryFrontendConfig {
   };
 }
 
+const ALLOWED_MP3_MIMES = new Set([
+  'audio/mpeg',
+  'audio/mp3',
+  'audio/x-mp3',
+  'audio/mpeg3',
+  'audio/x-mpeg-3',
+  'audio/x-mpeg',
+  'application/octet-stream',
+]);
+
+const ALLOWED_IMAGE_MIMES = new Set([
+  'image/jpeg',
+  'image/pjpeg',
+  'image/png',
+  'image/webp',
+  'application/octet-stream',
+]);
+
 export function validateAudioFileForCloudinary(file: File): string | null {
   const nameLower = file.name.toLowerCase();
   const mime = (file.type || '').toLowerCase();
   const validExt = nameLower.endsWith('.mp3');
-  const validMime = !mime || mime === 'audio/mpeg' || mime === 'audio/mp3';
+  const validMime = !mime || ALLOWED_MP3_MIMES.has(mime);
   if (!validExt || !validMime) {
     return 'Format audio harus berupa file MP3 (.mp3).';
   }
@@ -58,8 +76,7 @@ export function validateCoverFileForCloudinary(file: File): string | null {
   const nameLower = file.name.toLowerCase();
   const mime = (file.type || '').toLowerCase();
   const validExt = /\.(jpg|jpeg|png|webp)$/i.test(nameLower);
-  const validMime =
-    !mime || mime === 'image/jpeg' || mime === 'image/png' || mime === 'image/webp';
+  const validMime = !mime || ALLOWED_IMAGE_MIMES.has(mime);
   if (!validExt || !validMime) {
     return 'Format gambar sampul harus JPG, JPEG, PNG, atau WebP.';
   }
@@ -74,41 +91,38 @@ export function validateCoverFileForCloudinary(file: File): string | null {
   return null;
 }
 
-export function uploadToCloudinaryUnsigned(
+export interface CloudinaryUploadProgress {
+  percent: number;
+  loadedBytes: number;
+  totalBytes: number;
+}
+
+function sendCloudinaryXhr(
   file: File,
-  resourceType: 'video' | 'image',
-  onProgress: (percent: number) => void,
+  endpoint: string,
+  uploadPreset: string,
+  includeFolder: boolean,
+  onProgress: (progress: CloudinaryUploadProgress) => void,
 ): Promise<CloudinaryUploadResult> {
-  const cfg = getCloudinaryFrontendConfig();
-  if (!cfg.configured) {
-    return Promise.reject(
-      new Error(
-        'Konfigurasi Cloudinary (VITE_CLOUDINARY_CLOUD_NAME dan VITE_CLOUDINARY_UPLOAD_PRESET) belum diisi.',
-      ),
-    );
-  }
-
-  const validationError =
-    resourceType === 'video'
-      ? validateAudioFileForCloudinary(file)
-      : validateCoverFileForCloudinary(file);
-  if (validationError) {
-    return Promise.reject(new Error(validationError));
-  }
-
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    const endpoint = `https://api.cloudinary.com/v1_1/${encodeURIComponent(
-      cfg.cloudName,
-    )}/${resourceType}/upload`;
-
     xhr.open('POST', endpoint, true);
 
+    onProgress({
+      percent: 0,
+      loadedBytes: 0,
+      totalBytes: file.size,
+    });
+
     xhr.upload.onprogress = (event) => {
-      if (event.lengthComputable && event.total > 0) {
-        const pct = Math.min(100, Math.round((event.loaded / event.total) * 100));
-        onProgress(pct);
-      }
+      const totalBytes = event.lengthComputable && event.total > 0 ? event.total : file.size;
+      const loadedBytes = Math.min(event.loaded, totalBytes);
+      const pct = totalBytes > 0 ? Math.min(99, Math.round((loadedBytes / totalBytes) * 100)) : 0;
+      onProgress({
+        percent: pct,
+        loadedBytes,
+        totalBytes,
+      });
     };
 
     xhr.onerror = () => {
@@ -129,7 +143,7 @@ export function uploadToCloudinaryUnsigned(
         reject(
           new Error(
             errObj?.message ||
-              `Unggahan Cloudinary gagal (HTTP ${xhr.status}). Periksa Upload Preset (${cfg.uploadPreset}) Anda.`,
+              `Unggahan Cloudinary gagal (HTTP ${xhr.status}). Periksa Upload Preset (${uploadPreset}) Anda.`,
           ),
         );
         return;
@@ -143,11 +157,16 @@ export function uploadToCloudinaryUnsigned(
         return;
       }
 
-      onProgress(100);
+      const finalBytes = typeof body.bytes === 'number' ? body.bytes : file.size;
+      onProgress({
+        percent: 100,
+        loadedBytes: finalBytes,
+        totalBytes: finalBytes,
+      });
       resolve({
         secureUrl,
         publicId,
-        bytes: typeof body.bytes === 'number' ? body.bytes : file.size,
+        bytes: finalBytes,
         duration: typeof body.duration === 'number' ? body.duration : undefined,
         format: typeof body.format === 'string' ? body.format : undefined,
       });
@@ -155,11 +174,49 @@ export function uploadToCloudinaryUnsigned(
 
     const formData = new FormData();
     formData.append('file', file);
-    formData.append('upload_preset', cfg.uploadPreset);
-    formData.append('folder', CLOUDINARY_DEFAULT_FOLDER);
+    formData.append('upload_preset', uploadPreset);
+    if (includeFolder) {
+      formData.append('folder', CLOUDINARY_DEFAULT_FOLDER);
+    }
 
     xhr.send(formData);
   });
+}
+
+export async function uploadToCloudinaryUnsigned(
+  file: File,
+  resourceType: 'video' | 'image',
+  onProgress: (progress: CloudinaryUploadProgress) => void,
+): Promise<CloudinaryUploadResult> {
+  const cfg = getCloudinaryFrontendConfig();
+  if (!cfg.configured) {
+    throw new Error(
+      'Konfigurasi Cloudinary (VITE_CLOUDINARY_CLOUD_NAME dan VITE_CLOUDINARY_UPLOAD_PRESET) belum diisi.',
+    );
+  }
+
+  const validationError =
+    resourceType === 'video'
+      ? validateAudioFileForCloudinary(file)
+      : validateCoverFileForCloudinary(file);
+  if (validationError) {
+    throw new Error(validationError);
+  }
+
+  const endpoint = `https://api.cloudinary.com/v1_1/${encodeURIComponent(
+    cfg.cloudName,
+  )}/${resourceType}/upload`;
+
+  try {
+    return await sendCloudinaryXhr(file, endpoint, cfg.uploadPreset, true, onProgress);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message.toLowerCase() : '';
+    if (msg.includes('folder')) {
+      onProgress({percent: 0, loadedBytes: 0, totalBytes: file.size});
+      return await sendCloudinaryXhr(file, endpoint, cfg.uploadPreset, false, onProgress);
+    }
+    throw err;
+  }
 }
 
 export function formatBytesCompact(bytes: number): string {

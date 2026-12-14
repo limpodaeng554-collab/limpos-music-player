@@ -1,5 +1,6 @@
 import React from 'react';
 import {Keyboard, ShieldCheck, Sparkles} from 'lucide-react';
+import {useLibrary} from '../context/LibraryContext';
 import {PageId} from '../types/music';
 import {APP_VERSION} from '../utils/catalog';
 
@@ -8,6 +9,7 @@ interface TentangPageProps {
 }
 
 export const TentangPage: React.FC<TentangPageProps> = ({onNavigate}) => {
+  const {siteBranding} = useLibrary();
   const shortcuts = [
     {key: 'Spasi', action: 'Putar / Jeda lagu yang aktif'},
     {key: 'Panah Kanan / Kiri', action: 'Maju atau mundur 5 detik'},
@@ -22,10 +24,10 @@ export const TentangPage: React.FC<TentangPageProps> = ({onNavigate}) => {
     <div className="space-y-8 max-w-4xl">
       <div>
         <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">
-          Tentang LIMPO&apos;S MUSIC PLAYER
+          Tentang {siteBranding.siteName}
         </h1>
         <p className="mt-1 text-sm text-zinc-400">
-          Versi {APP_VERSION} · Shared Music Library — Edisi Biaya Rp0
+          Versi {APP_VERSION} · {siteBranding.footerNote}
         </p>
       </div>
 

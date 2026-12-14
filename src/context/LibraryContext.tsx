@@ -1,13 +1,27 @@
-import React, {createContext, useCallback, useContext, useEffect, useMemo, useState} from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   AppSettings,
   MusicCatalog,
   PlayHistoryItem,
+  SiteBranding,
   Track,
   UserPlaylist,
 } from '../types/music';
-import {fetchSharedCatalog} from '../utils/catalog';
-import {fetchFirestoreTracks} from '../utils/firebaseCatalog';
+import {fetchSharedCatalog, resolveAssetUrl} from '../utils/catalog';
+import {
+  DEFAULT_SITE_BRANDING,
+  fetchSiteBranding,
+  subscribeSiteBranding,
+} from '../utils/firebaseBranding';
+import {fetchFirestoreTracks, subscribeFirestoreTracks} from '../utils/firebaseCatalog';
 import {
   addTrackToPlaylist,
   clearAllLocalData,
@@ -38,7 +52,9 @@ interface LibraryContextValue {
   catalogLoading: boolean;
   catalogError: string | null;
   catalogWarnings: string[];
+  siteBranding: SiteBranding;
   reloadCatalog: () => Promise<void>;
+  reloadBranding: () => Promise<void>;
 
   playlists: UserPlaylist[];
   favoriteIds: Set<string>;
@@ -62,6 +78,9 @@ interface LibraryContextValue {
 
   toast: string | null;
   showToast: (msg: string) => void;
+  shareTargetTrack: Track | null;
+  openShareTrack: (track: Track) => void;
+  closeShareTrack: () => void;
 }
 
 const LibraryContext = createContext<LibraryContextValue | null>(null);
@@ -69,6 +88,7 @@ const LibraryContext = createContext<LibraryContextValue | null>(null);
 export const LibraryProvider: React.FC<{children: React.ReactNode}> = ({children}) => {
   const [catalog, setCatalog] = useState<MusicCatalog | null>(null);
   const [firestoreTracks, setFirestoreTracks] = useState<Track[]>([]);
+  const [siteBranding, setSiteBranding] = useState<SiteBranding>(DEFAULT_SITE_BRANDING);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [catalogWarnings, setCatalogWarnings] = useState<string[]>([]);
@@ -78,6 +98,15 @@ export const LibraryProvider: React.FC<{children: React.ReactNode}> = ({children
   const [history, setHistory] = useState<PlayHistoryItem[]>([]);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [toast, setToast] = useState<string | null>(null);
+  const [shareTargetTrack, setShareTargetTrack] = useState<Track | null>(null);
+
+  const openShareTrack = useCallback((track: Track) => {
+    setShareTargetTrack(track);
+  }, []);
+
+  const closeShareTrack = useCallback(() => {
+    setShareTargetTrack(null);
+  }, []);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -89,42 +118,65 @@ export const LibraryProvider: React.FC<{children: React.ReactNode}> = ({children
     return () => window.clearTimeout(timer);
   }, [toast]);
 
+  const bundledCatalogRef = useRef<MusicCatalog | null>(null);
+  const bundledWarningsRef = useRef<string[]>([]);
+
+  const applyMergedCatalog = useCallback(
+    (
+      bundledCatalog: MusicCatalog,
+      cloudTracks: Track[],
+      extraWarnings: string[] = [],
+    ) => {
+      const cloudById = new Map<string, Track>();
+      cloudTracks.forEach((t) => cloudById.set(t.id, t));
+      const bundledRemaining = bundledCatalog.tracks.filter((t) => !cloudById.has(t.id));
+      const mergedTracks = [...cloudTracks, ...bundledRemaining];
+
+      setFirestoreTracks(cloudTracks);
+      setCatalog({
+        ...bundledCatalog,
+        tracks: mergedTracks,
+      });
+      setCatalogWarnings([...bundledWarningsRef.current, ...extraWarnings]);
+    },
+    [],
+  );
+
+  const reloadBranding = useCallback(async () => {
+    try {
+      const loadedBranding = await fetchSiteBranding();
+      setSiteBranding(loadedBranding);
+    } catch {
+      // Keep default branding if offline or unreachable
+    }
+  }, []);
+
   const reloadCatalog = useCallback(async () => {
     setCatalogLoading(true);
     setCatalogError(null);
     try {
-      const [{catalog: loaded, warnings}, cloudResult] = await Promise.all([
+      const [{catalog: loaded, warnings}, cloudResult, brandingResult] = await Promise.all([
         fetchSharedCatalog(),
         fetchFirestoreTracks().catch((cloudErr) => ({
           tracks: [] as Track[],
           createdAtMap: {} as Record<string, number>,
           error: cloudErr instanceof Error ? cloudErr.message : String(cloudErr),
         })),
+        fetchSiteBranding().catch(() => DEFAULT_SITE_BRANDING),
       ]);
 
-      const nextWarnings = [...warnings];
-      if ('error' in cloudResult && cloudResult.error) {
-        if (navigator.onLine) {
-          nextWarnings.push(
-            'Katalog sinkronisasi Firestore belum dapat dimuat; menampilkan katalog bawaan music.json.',
-          );
-        }
+      bundledCatalogRef.current = loaded;
+      bundledWarningsRef.current = warnings;
+
+      const extraWarnings: string[] = [];
+      if ('error' in cloudResult && cloudResult.error && navigator.onLine) {
+        extraWarnings.push(
+          'Katalog sinkronisasi Firestore belum dapat dimuat; menampilkan katalog bawaan.',
+        );
       }
 
-      const cloudTracks = cloudResult.tracks || [];
-      const cloudById = new Map<string, Track>();
-      cloudTracks.forEach((t) => cloudById.set(t.id, t));
-
-      // Place newly added cloud tracks first, preserve bundled tracks & allow cloud overrides
-      const bundledRemaining = loaded.tracks.filter((t) => !cloudById.has(t.id));
-      const mergedTracks = [...cloudTracks, ...bundledRemaining];
-
-      setFirestoreTracks(cloudTracks);
-      setCatalog({
-        ...loaded,
-        tracks: mergedTracks,
-      });
-      setCatalogWarnings(nextWarnings);
+      setSiteBranding(brandingResult);
+      applyMergedCatalog(loaded, cloudResult.tracks || [], extraWarnings);
     } catch (err) {
       setCatalogError(
         err instanceof Error ? err.message : 'Gagal memuat katalog musik bersama.',
@@ -132,11 +184,50 @@ export const LibraryProvider: React.FC<{children: React.ReactNode}> = ({children
     } finally {
       setCatalogLoading(false);
     }
-  }, []);
+  }, [applyMergedCatalog]);
 
   useEffect(() => {
     void reloadCatalog();
   }, [reloadCatalog]);
+
+  // Real-time Firestore synchronization so installed PWAs reflect uploaded/edited tracks & branding immediately
+  useEffect(() => {
+    const unsubTracks = subscribeFirestoreTracks(
+      (result) => {
+        if (!bundledCatalogRef.current) {
+          setFirestoreTracks(result.tracks);
+          return;
+        }
+        applyMergedCatalog(bundledCatalogRef.current, result.tracks);
+        setCatalogError(null);
+        setCatalogLoading(false);
+      },
+      () => {
+        // Keep current cached/loaded tracks cleanly when offline
+      },
+    );
+
+    const unsubBranding = subscribeSiteBranding(
+      (branding) => {
+        setSiteBranding(branding);
+      },
+      () => {
+        // Keep current branding cleanly when offline
+      },
+    );
+
+    const handleOnlineSync = () => {
+      void reloadCatalog();
+    };
+
+    window.addEventListener('online', handleOnlineSync);
+
+    return () => {
+      unsubTracks();
+      unsubBranding();
+      window.removeEventListener('online', handleOnlineSync);
+    };
+  }, [applyMergedCatalog, reloadCatalog]);
 
   useEffect(() => {
     const loadLocal = async () => {
@@ -159,8 +250,21 @@ export const LibraryProvider: React.FC<{children: React.ReactNode}> = ({children
   }, []);
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', settings.theme);
-  }, [settings.theme]);
+    const hasPersonalTheme =
+      typeof window !== 'undefined' &&
+      window.localStorage.getItem('limpo_user_theme_override') === '1';
+    const activeTheme = hasPersonalTheme ? settings.theme : siteBranding.accentTheme;
+    document.documentElement.setAttribute('data-theme', activeTheme);
+  }, [settings.theme, siteBranding.accentTheme]);
+
+  useEffect(() => {
+    document.title = siteBranding.siteName || "LIMPO'S MUSIC PLAYER";
+    const iconLink = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (iconLink) {
+      const resolvedIcon = siteBranding.iconUrl ? resolveAssetUrl(siteBranding.iconUrl) : '';
+      iconLink.href = resolvedIcon || './icon.svg';
+    }
+  }, [siteBranding.siteName, siteBranding.iconUrl]);
 
   const tracks = useMemo(() => catalog?.tracks || [], [catalog]);
 
@@ -276,6 +380,9 @@ export const LibraryProvider: React.FC<{children: React.ReactNode}> = ({children
 
   const updateAppSettings = useCallback(
     async (partial: Partial<AppSettings>) => {
+      if (partial.theme && typeof window !== 'undefined') {
+        window.localStorage.setItem('limpo_user_theme_override', '1');
+      }
       const next = {...settings, ...partial};
       setSettings(next);
       try {
@@ -309,6 +416,9 @@ export const LibraryProvider: React.FC<{children: React.ReactNode}> = ({children
 
   const resetLocalStorage = useCallback(async () => {
     await clearAllLocalData();
+    if (typeof window !== 'undefined') {
+      window.localStorage.removeItem('limpo_user_theme_override');
+    }
     setPlaylists([]);
     setFavoriteIds(new Set());
     setHistory([]);
@@ -325,7 +435,9 @@ export const LibraryProvider: React.FC<{children: React.ReactNode}> = ({children
     catalogLoading,
     catalogError,
     catalogWarnings,
+    siteBranding,
     reloadCatalog,
+    reloadBranding,
     playlists,
     favoriteIds,
     history,
@@ -345,6 +457,9 @@ export const LibraryProvider: React.FC<{children: React.ReactNode}> = ({children
     resetLocalStorage,
     toast,
     showToast,
+    shareTargetTrack,
+    openShareTrack,
+    closeShareTrack,
   };
 
   return <LibraryContext.Provider value={value}>{children}</LibraryContext.Provider>;
