@@ -1,0 +1,180 @@
+{
+  "entities": {
+    "CatalogTrack": {
+      "title": "CatalogTrack",
+      "description": "Metadata lagu publik pada katalog bersama LIMPO'S MUSIC PLAYER yang dikelola oleh Administrator terverifikasi.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "ID unik lagu yang sesuai dengan ID dokumen.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Judul lagu.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "artist": {
+          "type": "string",
+          "description": "Nama artis atau komposer.",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "album": {
+          "type": "string",
+          "description": "Nama album atau single.",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "genre": {
+          "type": "string",
+          "description": "Kategori genre musik.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "duration": {
+          "type": "number",
+          "description": "Durasi audio dalam detik."
+        },
+        "cover": {
+          "type": "string",
+          "description": "Jalur relatif atau URL HTTPS gambar sampul album.",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "audioUrl": {
+          "type": "string",
+          "description": "Jalur relatif atau URL HTTPS file audio MP3.",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "audioPublicId": {
+          "type": "string",
+          "description": "Public ID Cloudinary untuk file audio MP3 (opsional).",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "^[a-zA-Z0-9_\\-./]+$"
+        },
+        "coverPublicId": {
+          "type": "string",
+          "description": "Public ID Cloudinary untuk gambar sampul (opsional).",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "^[a-zA-Z0-9_\\-./]+$"
+        },
+        "year": {
+          "type": "number",
+          "description": "Tahun rilis lagu."
+        },
+        "featured": {
+          "type": "boolean",
+          "description": "Menandai apakah lagu tampil di bagian unggulan beranda."
+        },
+        "license": {
+          "type": "string",
+          "description": "Keterangan hak cipta atau lisensi distribusi publik.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "visibility": {
+          "type": "string",
+          "description": "Status visibilitas katalog.",
+          "enum": ["public"]
+        },
+        "createdByUid": {
+          "type": "string",
+          "description": "UID Firebase Administrator yang menambahkan entri.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu server saat entri dibuat."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu server saat entri terakhir diperbarui."
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "artist",
+        "album",
+        "genre",
+        "duration",
+        "cover",
+        "audioUrl",
+        "featured",
+        "visibility",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Catatan otorisasi Administrator yang ditunjuk oleh Bootstrap Admin.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "UID Firebase Auth milik Administrator.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Alamat email terverifikasi milik Administrator.",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Nama tampilan Administrator.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "description": "Peran akses Administrator.",
+          "enum": ["admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu server saat hak admin diberikan."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu server pembaruan terakhir."
+        }
+      },
+      "required": ["uid", "email", "role", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/catalog_tracks/{trackId}": {
+      "schema": {
+        "$ref": "#/entities/CatalogTrack"
+      },
+      "description": "Katalog lagu publik bersama yang dapat diputar semua pengunjung dan hanya dapat dikelola oleh Administrator terverifikasi."
+    },
+    "/admins/{uid}": {
+      "schema": {
+        "$ref": "#/entities/AdminUser"
+      },
+      "description": "Koleksi khusus Administrator terverifikasi untuk RBAC tanpa klaim token khusus; PII terlindungi."
+    }
+  }
+}

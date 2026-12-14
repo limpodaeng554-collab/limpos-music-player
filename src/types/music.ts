@@ -7,6 +7,8 @@ export interface Track {
   duration: number;
   cover: string;
   audioUrl: string;
+  audioPublicId?: string;
+  coverPublicId?: string;
   year?: number;
   featured?: boolean;
   license?: string;

@@ -79,8 +79,11 @@ Pengelolaan koleksi musik dilakukan langsung melalui repositori GitHub agar teta
 4. Workflow `.github/workflows/deploy.yml` akan berjalan otomatis setiap kali Anda melakukan `push` ke cabang `main`, mengatur `VITE_BASE_PATH` sesuai nama repositori Anda, dan menerbitkan situs ke URL publik:
    `https://<username>.github.io/<nama-repositori>/`
 
-### Batasan Kapasitas GitHub Free & GitHub Pages
+### Batasan Kapasitas & Solusi Storage Besar Gratis (Rp0 Tanpa Kartu Kredit)
 
-- Ukuran file tunggal maksimal di GitHub adalah 100 MB (disarankan < 10 MB per file MP3).
-- Disarankan menjaga ukuran total repositori di bawah 1 GB.
-- Kuota bandwidth GitHub Pages memiliki batas wajar 100 GB/bulan. Jika lalu lintas mendekati batas, hentikan penambahan rilisan baru atau arsipkan berkas lama.
+- Repositori GitHub utama disarankan di bawah **1 GB** (maks. 100 MB per file di Git) dengan kuota bandwidth wajar GitHub Pages **100 GB/bulan**.
+- **Solusi Penyimpanan Audio Kapasitas Besar (Rp0)**:
+  1. **GitHub Releases Assets**: Unggah MP3 ke tab **Releases** di repositori publik (batas **2 GB per file**, tanpa batas total rilis), lalu isi `audioUrl` di `public/music.json` dengan URL unduhan langsung `https://github.com/<user>/<repo>/releases/download/<tag>/<file>.mp3`.
+  2. **Internet Archive (`archive.org`)**: Untuk karya original atau berizin distribusi publik bebas, unggah ke Internet Archive (**kapasitas tidak terbatas**, gratis permanen Rp0) dan gunakan URL `https://archive.org/download/<identifier>/<file>.mp3`.
+  3. **Multi-Repo GitHub Pages**: Buat repositori publik tambahan (mis. `limpo-audio-vol-2`, **+1 GB gratis per repo**), aktifkan GitHub Pages, lalu tautkan URL MP3 ke `public/music.json`.
+- Untuk penyimpanan lokal pengunjung, aplikasi menggunakan **IndexedDB** dengan dukungan **Persistent Storage API** (kuota mengikuti ruang bebas perangkat, hingga beberapa GB) serta fitur **Ekspor & Impor Cadangan JSON** di menu Pengaturan.

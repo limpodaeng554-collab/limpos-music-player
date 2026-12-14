@@ -22,6 +22,7 @@ import {OfflineIndicator} from './components/OfflineIndicator';
 import {PlayerBar} from './components/PlayerBar';
 import {PWAInstallButton} from './components/PWAInstallButton';
 import {QueueDrawer} from './components/QueueDrawer';
+import {AdminAuthProvider, useAdminAuth} from './context/AdminAuthContext';
 import {LibraryProvider, useLibrary} from './context/LibraryContext';
 import {PlayerProvider} from './context/PlayerContext';
 import {AdminGuidePage} from './pages/AdminGuidePage';
@@ -58,7 +59,7 @@ const LIBRARY_NAV: NavItem[] = [
 ];
 
 const SYSTEM_NAV: NavItem[] = [
-  {id: 'admin', label: 'Panduan Admin', icon: <FolderGit2 size={18} />},
+  {id: 'admin', label: 'Login Admin', icon: <FolderGit2 size={18} />},
   {id: 'tentang', label: 'Tentang Aplikasi', icon: <Info size={18} />},
   {id: 'pengaturan', label: 'Pengaturan', icon: <Settings size={18} />},
 ];
@@ -71,6 +72,7 @@ const AppShell: React.FC<{
   setSearchQuery: React.Dispatch<React.SetStateAction<string>>;
 }> = ({searchInputRef, nav, setNav, searchQuery, setSearchQuery}) => {
   const {catalogLoading, catalogError, reloadCatalog, toast} = useLibrary();
+  const {session: adminSession, isFirebaseAdmin, firebaseUser} = useAdminAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [playlistModalTrack, setPlaylistModalTrack] = useState<Track | null>(null);
 
@@ -374,6 +376,17 @@ const AppShell: React.FC<{
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
+            {(isFirebaseAdmin || adminSession) && (
+              <button
+                type="button"
+                onClick={() => navigateTo('admin')}
+                className="hidden sm:inline-flex items-center gap-2 rounded-lg border border-violet-500/35 bg-violet-600/10 px-3 py-1.5 text-xs font-medium text-violet-200 hover:bg-violet-600/20 whitespace-nowrap shrink-0 cursor-pointer max-w-[220px] truncate"
+              >
+                <span className="truncate">
+                  Admin: {isFirebaseAdmin ? firebaseUser?.email : `@${adminSession?.userLogin}`}
+                </span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => navigateTo('jelajahi')}
@@ -450,6 +463,45 @@ const AppShell: React.FC<{
   );
 };
 
+class AppErrorBoundary extends React.Component<
+  {children: React.ReactNode},
+  {hasError: boolean; message: string}
+> {
+  constructor(props: {children: React.ReactNode}) {
+    super(props);
+    this.state = {hasError: false, message: ''};
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return {hasError: true, message: error.message};
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-[#09090B] text-zinc-100 flex items-center justify-center p-6">
+          <div className="max-w-md w-full rounded-2xl border border-rose-500/35 bg-[#121218] p-6 space-y-4">
+            <h1 className="font-display text-lg font-semibold text-white">
+              Terjadi Gangguan Saat Memuat Aplikasi
+            </h1>
+            <p className="text-xs text-zinc-400 leading-relaxed">
+              Silakan muat ulang halaman untuk memulihkan pemutar musik dan katalog.
+            </p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="rounded-xl bg-violet-600 px-4 py-2 text-xs font-semibold text-white hover:bg-violet-500 cursor-pointer"
+            >
+              Muat Ulang Halaman
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function App() {
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [nav, setNav] = useState<NavigationState>({page: 'beranda'});
@@ -463,16 +515,20 @@ export default function App() {
   }, []);
 
   return (
-    <LibraryProvider>
-      <PlayerProvider onFocusSearch={handleFocusSearch}>
-        <AppShell
-          searchInputRef={searchInputRef}
-          nav={nav}
-          setNav={setNav}
-          searchQuery={searchQuery}
-          setSearchQuery={setSearchQuery}
-        />
-      </PlayerProvider>
-    </LibraryProvider>
+    <AppErrorBoundary>
+      <AdminAuthProvider>
+        <LibraryProvider>
+          <PlayerProvider onFocusSearch={handleFocusSearch}>
+            <AppShell
+              searchInputRef={searchInputRef}
+              nav={nav}
+              setNav={setNav}
+              searchQuery={searchQuery}
+              setSearchQuery={setSearchQuery}
+            />
+          </PlayerProvider>
+        </LibraryProvider>
+      </AdminAuthProvider>
+    </AppErrorBoundary>
   );
 }

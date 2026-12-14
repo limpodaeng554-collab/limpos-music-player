@@ -7,6 +7,7 @@ import {
   UserPlaylist,
 } from '../types/music';
 import {fetchSharedCatalog} from '../utils/catalog';
+import {fetchFirestoreTracks} from '../utils/firebaseCatalog';
 import {
   addTrackToPlaylist,
   clearAllLocalData,
@@ -14,10 +15,12 @@ import {
   createPlaylist,
   DEFAULT_SETTINGS,
   deletePlaylist,
+  exportLocalBackup,
   getAllFavorites,
   getAllPlaylists,
   getPlayHistory,
   getSettings,
+  importLocalBackup,
   recordPlayHistory,
   removeTrackFromPlaylist,
   renamePlaylist,
@@ -29,6 +32,8 @@ import {
 interface LibraryContextValue {
   catalog: MusicCatalog | null;
   tracks: Track[];
+  firestoreTracks: Track[];
+  firestoreTrackIds: Set<string>;
   trackMap: Map<string, Track>;
   catalogLoading: boolean;
   catalogError: string | null;
@@ -51,6 +56,8 @@ interface LibraryContextValue {
   recordTrackPlay: (trackId: string) => Promise<void>;
   clearHistoryList: () => Promise<void>;
   updateAppSettings: (partial: Partial<AppSettings>) => Promise<void>;
+  exportBackupJson: () => Promise<string>;
+  importBackupJson: (jsonText: string) => Promise<void>;
   resetLocalStorage: () => Promise<void>;
 
   toast: string | null;
@@ -61,6 +68,7 @@ const LibraryContext = createContext<LibraryContextValue | null>(null);
 
 export const LibraryProvider: React.FC<{children: React.ReactNode}> = ({children}) => {
   const [catalog, setCatalog] = useState<MusicCatalog | null>(null);
+  const [firestoreTracks, setFirestoreTracks] = useState<Track[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [catalogWarnings, setCatalogWarnings] = useState<string[]>([]);
@@ -85,9 +93,38 @@ export const LibraryProvider: React.FC<{children: React.ReactNode}> = ({children
     setCatalogLoading(true);
     setCatalogError(null);
     try {
-      const {catalog: loaded, warnings} = await fetchSharedCatalog();
-      setCatalog(loaded);
-      setCatalogWarnings(warnings);
+      const [{catalog: loaded, warnings}, cloudResult] = await Promise.all([
+        fetchSharedCatalog(),
+        fetchFirestoreTracks().catch((cloudErr) => ({
+          tracks: [] as Track[],
+          createdAtMap: {} as Record<string, number>,
+          error: cloudErr instanceof Error ? cloudErr.message : String(cloudErr),
+        })),
+      ]);
+
+      const nextWarnings = [...warnings];
+      if ('error' in cloudResult && cloudResult.error) {
+        if (navigator.onLine) {
+          nextWarnings.push(
+            'Katalog sinkronisasi Firestore belum dapat dimuat; menampilkan katalog bawaan music.json.',
+          );
+        }
+      }
+
+      const cloudTracks = cloudResult.tracks || [];
+      const cloudById = new Map<string, Track>();
+      cloudTracks.forEach((t) => cloudById.set(t.id, t));
+
+      // Place newly added cloud tracks first, preserve bundled tracks & allow cloud overrides
+      const bundledRemaining = loaded.tracks.filter((t) => !cloudById.has(t.id));
+      const mergedTracks = [...cloudTracks, ...bundledRemaining];
+
+      setFirestoreTracks(cloudTracks);
+      setCatalog({
+        ...loaded,
+        tracks: mergedTracks,
+      });
+      setCatalogWarnings(nextWarnings);
     } catch (err) {
       setCatalogError(
         err instanceof Error ? err.message : 'Gagal memuat katalog musik bersama.',
@@ -126,6 +163,11 @@ export const LibraryProvider: React.FC<{children: React.ReactNode}> = ({children
   }, [settings.theme]);
 
   const tracks = useMemo(() => catalog?.tracks || [], [catalog]);
+
+  const firestoreTrackIds = useMemo(
+    () => new Set(firestoreTracks.map((t) => t.id)),
+    [firestoreTracks],
+  );
 
   const trackMap = useMemo(() => {
     const map = new Map<string, Track>();
@@ -245,6 +287,26 @@ export const LibraryProvider: React.FC<{children: React.ReactNode}> = ({children
     [settings],
   );
 
+  const exportBackupJson = useCallback(async () => {
+    const payload = await exportLocalBackup();
+    return JSON.stringify(payload, null, 2);
+  }, []);
+
+  const importBackupJson = useCallback(
+    async (jsonText: string) => {
+      const parsed: unknown = JSON.parse(jsonText);
+      const restored = await importLocalBackup(parsed);
+      setPlaylists(restored.playlists);
+      setFavoriteIds(new Set(restored.favorites.map((f) => f.trackId)));
+      setHistory(restored.history);
+      setSettings(restored.settings);
+      showToast(
+        `Cadangan dipulihkan (${restored.playlists.length} playlist, ${restored.favorites.length} favorit).`,
+      );
+    },
+    [showToast],
+  );
+
   const resetLocalStorage = useCallback(async () => {
     await clearAllLocalData();
     setPlaylists([]);
@@ -257,6 +319,8 @@ export const LibraryProvider: React.FC<{children: React.ReactNode}> = ({children
   const value: LibraryContextValue = {
     catalog,
     tracks,
+    firestoreTracks,
+    firestoreTrackIds,
     trackMap,
     catalogLoading,
     catalogError,
@@ -276,6 +340,8 @@ export const LibraryProvider: React.FC<{children: React.ReactNode}> = ({children
     recordTrackPlay,
     clearHistoryList,
     updateAppSettings,
+    exportBackupJson,
+    importBackupJson,
     resetLocalStorage,
     toast,
     showToast,

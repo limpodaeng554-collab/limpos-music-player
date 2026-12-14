@@ -202,7 +202,7 @@ export async function setFavorite(trackId: string, liked: boolean): Promise<void
 }
 
 // --- PLAY HISTORY ---
-const MAX_HISTORY_ITEMS = 50;
+const MAX_HISTORY_ITEMS = 500;
 
 export async function getPlayHistory(): Promise<PlayHistoryItem[]> {
   const db = await openDatabase();
@@ -280,23 +280,138 @@ export async function saveSettings(settings: AppSettings): Promise<void> {
   });
 }
 
-// --- STORAGE MANAGEMENT ---
+// --- STORAGE MANAGEMENT & PERSISTENCE ---
 export async function getStorageUsage(): Promise<{
   usageBytes: number | null;
   quotaBytes: number | null;
+  persisted: boolean | null;
 }> {
-  if (typeof navigator !== 'undefined' && navigator.storage && navigator.storage.estimate) {
-    try {
-      const est = await navigator.storage.estimate();
-      return {
-        usageBytes: typeof est.usage === 'number' ? est.usage : null,
-        quotaBytes: typeof est.quota === 'number' ? est.quota : null,
-      };
-    } catch {
-      return {usageBytes: null, quotaBytes: null};
+  let usageBytes: number | null = null;
+  let quotaBytes: number | null = null;
+  let persisted: boolean | null = null;
+
+  if (typeof navigator !== 'undefined' && navigator.storage) {
+    if (navigator.storage.estimate) {
+      try {
+        const est = await navigator.storage.estimate();
+        usageBytes = typeof est.usage === 'number' ? est.usage : null;
+        quotaBytes = typeof est.quota === 'number' ? est.quota : null;
+      } catch {
+        // ignore
+      }
+    }
+    if (navigator.storage.persisted) {
+      try {
+        persisted = await navigator.storage.persisted();
+      } catch {
+        // ignore
+      }
     }
   }
-  return {usageBytes: null, quotaBytes: null};
+  return {usageBytes, quotaBytes, persisted};
+}
+
+export async function requestPersistentStorage(): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && navigator.storage && navigator.storage.persist) {
+    try {
+      return await navigator.storage.persist();
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+export interface LocalBackupPayload {
+  app: string;
+  exportedAt: string;
+  playlists: UserPlaylist[];
+  favorites: FavoriteRecord[];
+  history: PlayHistoryItem[];
+  settings: AppSettings;
+}
+
+export async function exportLocalBackup(): Promise<LocalBackupPayload> {
+  const [playlists, favorites, history, settings] = await Promise.all([
+    getAllPlaylists(),
+    getAllFavorites(),
+    getPlayHistory(),
+    getSettings(),
+  ]);
+  return {
+    app: "LIMPO'S MUSIC PLAYER",
+    exportedAt: new Date().toISOString(),
+    playlists,
+    favorites,
+    history,
+    settings,
+  };
+}
+
+export async function importLocalBackup(raw: unknown): Promise<{
+  playlists: UserPlaylist[];
+  favorites: FavoriteRecord[];
+  history: PlayHistoryItem[];
+  settings: AppSettings;
+}> {
+  if (!raw || typeof raw !== 'object') {
+    throw new Error('Format berkas cadangan tidak valid.');
+  }
+  const data = raw as Partial<LocalBackupPayload>;
+  const playlists = Array.isArray(data.playlists)
+    ? data.playlists.filter(
+        (p): p is UserPlaylist =>
+          Boolean(p && typeof p.id === 'string' && typeof p.name === 'string' && Array.isArray(p.trackIds)),
+      )
+    : [];
+  const favorites = Array.isArray(data.favorites)
+    ? data.favorites.filter(
+        (f): f is FavoriteRecord => Boolean(f && typeof f.trackId === 'string'),
+      )
+    : [];
+  const history = Array.isArray(data.history)
+    ? data.history
+        .filter((h): h is PlayHistoryItem => Boolean(h && typeof h.id === 'string' && typeof h.trackId === 'string'))
+        .slice(0, MAX_HISTORY_ITEMS)
+    : [];
+  const settings: AppSettings = {
+    ...DEFAULT_SETTINGS,
+    ...(data.settings && typeof data.settings === 'object' ? data.settings : {}),
+  };
+
+  const db = await openDatabase();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(
+      [STORE_PLAYLISTS, STORE_FAVORITES, STORE_HISTORY, STORE_SETTINGS],
+      'readwrite',
+    );
+    const plStore = tx.objectStore(STORE_PLAYLISTS);
+    const favStore = tx.objectStore(STORE_FAVORITES);
+    const histStore = tx.objectStore(STORE_HISTORY);
+    const setStore = tx.objectStore(STORE_SETTINGS);
+
+    playlists.forEach((p) => plStore.put(p));
+    favorites.forEach((f) => favStore.put({trackId: f.trackId, addedAt: f.addedAt || Date.now()}));
+    history.forEach((h) => histStore.put(h));
+    setStore.put({key: 'app_settings', value: settings});
+
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+
+  const [nextPl, nextFav, nextHist, nextSettings] = await Promise.all([
+    getAllPlaylists(),
+    getAllFavorites(),
+    getPlayHistory(),
+    getSettings(),
+  ]);
+
+  return {
+    playlists: nextPl,
+    favorites: nextFav,
+    history: nextHist,
+    settings: nextSettings,
+  };
 }
 
 export async function clearAllLocalData(): Promise<void> {

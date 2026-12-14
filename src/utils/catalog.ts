@@ -6,14 +6,24 @@ export const APP_VERSION = '1.0.0';
  * Resolves relative asset paths (e.g. "music/senja-elektrik.mp3" or "covers/hero.jpg")
  * against Vite's BASE_URL so both root dev server and GitHub Pages subdirectory URLs work.
  */
+export function isSafeAssetUrl(path: string): boolean {
+  const trimmed = path.trim();
+  if (!trimmed) return false;
+  if (/^[a-zA-Z][a-zA-Z\d+.-]*:/.test(trimmed)) {
+    return /^https?:\/\//i.test(trimmed);
+  }
+  return !trimmed.startsWith('//');
+}
+
 export function resolveAssetUrl(path: string): string {
-  if (!path) return '';
-  if (/^https?:\/\//i.test(path) || path.startsWith('data:') || path.startsWith('blob:')) {
-    return path;
+  const trimmed = path.trim();
+  if (!trimmed || !isSafeAssetUrl(trimmed)) return '';
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed;
   }
   const base = import.meta.env.BASE_URL || '/';
   const normalizedBase = base.endsWith('/') ? base : `${base}/`;
-  const normalizedPath = path.replace(/^\/+/, '');
+  const normalizedPath = trimmed.replace(/^\/+/, '');
   return `${normalizedBase}${normalizedPath}`;
 }
 

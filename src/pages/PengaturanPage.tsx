@@ -1,10 +1,19 @@
-import React, {useEffect, useState} from 'react';
-import {HardDrive, Palette, RotateCcw, Sliders, Smartphone} from 'lucide-react';
+import React, {useEffect, useRef, useState} from 'react';
+import {
+  Download,
+  HardDrive,
+  Palette,
+  RotateCcw,
+  ShieldCheck,
+  Sliders,
+  Smartphone,
+  Upload,
+} from 'lucide-react';
 import {useLibrary} from '../context/LibraryContext';
 import {usePlayer} from '../context/PlayerContext';
 import {ThemePreset} from '../types/music';
 import {APP_VERSION} from '../utils/catalog';
-import {getStorageUsage} from '../utils/indexedDb';
+import {getStorageUsage, requestPersistentStorage} from '../utils/indexedDb';
 import {PWAInstallButton} from '../components/PWAInstallButton';
 
 export const PengaturanPage: React.FC = () => {
@@ -14,26 +23,72 @@ export const PengaturanPage: React.FC = () => {
     playlists,
     favoriteIds,
     history,
+    exportBackupJson,
+    importBackupJson,
     resetLocalStorage,
     clearHistoryList,
+    showToast,
   } = useLibrary();
   const {volume, setVolume} = usePlayer();
 
   const [storageInfo, setStorageInfo] = useState<{
     usageBytes: number | null;
     quotaBytes: number | null;
-  }>({usageBytes: null, quotaBytes: null});
+    persisted: boolean | null;
+  }>({usageBytes: null, quotaBytes: null, persisted: null});
   const [confirmReset, setConfirmReset] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const refreshStorage = () => {
+    void getStorageUsage().then(setStorageInfo);
+  };
 
   useEffect(() => {
-    void getStorageUsage().then(setStorageInfo);
+    refreshStorage();
   }, [playlists.length, favoriteIds.size, history.length]);
 
   const formatBytes = (bytes: number | null) => {
     if (bytes === null) return 'Tidak tersedia';
     if (bytes < 1024) return `${bytes} B`;
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+  };
+
+  const handleEnablePersistentStorage = async () => {
+    const granted = await requestPersistentStorage();
+    refreshStorage();
+    showToast(
+      granted
+        ? 'Penyimpanan persisten diaktifkan untuk kuota maksimal perangkat.'
+        : 'Peramban belum mengizinkan mode persisten otomatis (tetap aman di IndexedDB).',
+    );
+  };
+
+  const handleExportBackup = async () => {
+    const json = await exportBackupJson();
+    const blob = new Blob([json], {type: 'application/json'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `limpo-music-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast('Cadangan playlist & favorit berhasil diunduh.');
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      await importBackupJson(text);
+      refreshStorage();
+    } catch {
+      showToast('Gagal mengimpor file cadangan. Pastikan format JSON valid.');
+    } finally {
+      e.target.value = '';
+    }
   };
 
   const themes: {id: ThemePreset; name: string; desc: string; swatch: string}[] = [
@@ -56,6 +111,13 @@ export const PengaturanPage: React.FC = () => {
       swatch: 'from-[#000000] via-[#A78BFA] to-[#38BDF8]',
     },
   ];
+
+  const usagePercent =
+    storageInfo.usageBytes !== null &&
+    storageInfo.quotaBytes !== null &&
+    storageInfo.quotaBytes > 0
+      ? Math.min(100, (storageInfo.usageBytes / storageInfo.quotaBytes) * 100)
+      : 0;
 
   return (
     <div className="space-y-8 max-w-4xl">
@@ -195,15 +257,34 @@ export const PengaturanPage: React.FC = () => {
       </section>
 
       {/* Local Storage & IndexedDB Management */}
-      <section className="rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] p-6 space-y-4">
-        <div className="flex items-center gap-2.5">
-          <HardDrive size={19} className="text-blue-400" />
-          <h2 className="font-display text-lg font-semibold text-white">
-            Kapasitas Penyimpanan Lokal (IndexedDB)
-          </h2>
+      <section className="rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <HardDrive size={19} className="text-blue-400" />
+            <h2 className="font-display text-lg font-semibold text-white">
+              Kapasitas Penyimpanan Lokal (IndexedDB)
+            </h2>
+          </div>
+
+          {storageInfo.persisted === false && (
+            <button
+              type="button"
+              onClick={() => void handleEnablePersistentStorage()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-violet-500/40 bg-violet-600/15 px-3.5 py-2 text-xs font-semibold text-violet-300 hover:bg-violet-600/25 cursor-pointer self-start sm:self-auto"
+            >
+              <ShieldCheck size={14} />
+              <span>Aktifkan Penyimpanan Persisten</span>
+            </button>
+          )}
+          {storageInfo.persisted === true && (
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-400">
+              <ShieldCheck size={14} />
+              <span>Mode Persisten Aktif (Anti-Hapus Otomatis)</span>
+            </span>
+          )}
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
           <div className="rounded-xl border border-white/[0.06] bg-[#09090B] p-3">
             <p className="text-zinc-400">Playlist Lokal</p>
             <p className="mt-1 font-display text-lg font-bold text-white font-mono-tabular">
@@ -217,32 +298,81 @@ export const PengaturanPage: React.FC = () => {
             </p>
           </div>
           <div className="rounded-xl border border-white/[0.06] bg-[#09090B] p-3">
-            <p className="text-zinc-400">Riwayat Putar</p>
+            <p className="text-zinc-400">Riwayat (Maks 500)</p>
             <p className="mt-1 font-display text-lg font-bold text-white font-mono-tabular">
               {history.length}
             </p>
           </div>
           <div className="rounded-xl border border-white/[0.06] bg-[#09090B] p-3">
-            <p className="text-zinc-400">Penggunaan Ruang</p>
+            <p className="text-zinc-400">Ruang Terpakai</p>
             <p className="mt-1 font-display text-sm font-bold text-white font-mono-tabular">
               {formatBytes(storageInfo.usageBytes)}
             </p>
           </div>
+          <div className="rounded-xl border border-white/[0.06] bg-[#09090B] p-3 col-span-2 sm:col-span-1">
+            <p className="text-zinc-400">Total Kuota Gratis</p>
+            <p className="mt-1 font-display text-sm font-bold text-violet-300 font-mono-tabular">
+              {formatBytes(storageInfo.quotaBytes)}
+            </p>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 pt-2">
+        {storageInfo.quotaBytes !== null && (
+          <div className="space-y-1.5">
+            <div className="h-2 w-full overflow-hidden rounded-full bg-white/[0.06]">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-violet-500 to-blue-500"
+                style={{width: `${Math.max(1, usagePercent)}%`}}
+              />
+            </div>
+            <p className="text-[11px] text-zinc-500 font-mono-tabular">
+              Kuota penyimpanan peramban dialokasikan otomatis sesuai ruang bebas perangkat Anda
+              dengan biaya Rp0.
+            </p>
+          </div>
+        )}
+
+        {/* Export / Import Backup JSON */}
+        <div className="flex flex-wrap items-center gap-3 border-t border-white/[0.06] pt-4">
+          <button
+            type="button"
+            onClick={() => void handleExportBackup()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-4 py-2 text-xs font-medium text-zinc-200 hover:bg-white/[0.08] cursor-pointer"
+          >
+            <Download size={14} />
+            <span>Ekspor Cadangan (JSON)</span>
+          </button>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/json,.json"
+            onChange={(e) => void handleImportFile(e)}
+            className="hidden"
+          />
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-4 py-2 text-xs font-medium text-zinc-200 hover:bg-white/[0.08] cursor-pointer"
+          >
+            <Upload size={14} />
+            <span>Impor Cadangan (JSON)</span>
+          </button>
+
           <button
             type="button"
             onClick={() => void clearHistoryList()}
             disabled={history.length === 0}
             className="rounded-xl border border-white/12 px-4 py-2 text-xs font-medium text-zinc-200 hover:bg-white/[0.06] disabled:opacity-40 cursor-pointer"
           >
-            Bersihkan Riwayat Pemutaran
+            Bersihkan Riwayat
           </button>
 
           {confirmReset ? (
             <div className="flex items-center gap-2">
-              <span className="text-xs text-rose-300">Hapus semua playlist, favorit, &amp; riwayat?</span>
+              <span className="text-xs text-rose-300">
+                Hapus semua playlist, favorit, &amp; riwayat?
+              </span>
               <button
                 type="button"
                 onClick={() => {

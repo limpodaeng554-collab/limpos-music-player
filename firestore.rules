@@ -1,0 +1,178 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default-Deny Catch-All)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isBootstrapAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'limpodaeng554@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isSafeAudioOrCoverUrl(val) {
+      return val is string &&
+        val.size() >= 1 &&
+        val.size() <= 1000 &&
+        !val.matches('.*\\.\\..*') &&
+        (
+          val.matches('^https://[^\\s]+$') ||
+          val.matches('^music/[a-zA-Z0-9_\\-./]+$') ||
+          val.matches('^covers/[a-zA-Z0-9_\\-./]+$')
+        );
+    }
+
+    function isValidCloudinaryPublicId(val) {
+      return val is string &&
+        val.size() >= 1 &&
+        val.size() <= 300 &&
+        !val.matches('.*\\.\\..*') &&
+        val.matches('^[a-zA-Z0-9_\\-./]+$');
+    }
+
+    // --- Validation Blueprints ---
+    function isValidCatalogTrack(data, trackId) {
+      return data.keys().hasAll([
+          'id', 'title', 'artist', 'album', 'genre', 'duration',
+          'cover', 'audioUrl', 'featured', 'visibility',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'title', 'artist', 'album', 'genre', 'duration',
+          'cover', 'audioUrl', 'audioPublicId', 'coverPublicId',
+          'year', 'featured', 'license',
+          'visibility', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string &&
+        data.id == trackId &&
+        isValidId(data.id) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.artist is string && data.artist.size() >= 1 && data.artist.size() <= 150 &&
+        data.album is string && data.album.size() >= 1 && data.album.size() <= 150 &&
+        data.genre is string && data.genre.size() >= 1 && data.genre.size() <= 80 &&
+        data.duration is number && data.duration > 0 && data.duration <= 86400 &&
+        isSafeAudioOrCoverUrl(data.cover) &&
+        isSafeAudioOrCoverUrl(data.audioUrl) &&
+        (!('audioPublicId' in data) || isValidCloudinaryPublicId(data.audioPublicId)) &&
+        (!('coverPublicId' in data) || isValidCloudinaryPublicId(data.coverPublicId)) &&
+        (!('year' in data) || (data.year is number && data.year >= 1900 && data.year <= 2100)) &&
+        data.featured is bool &&
+        (!('license' in data) || (data.license is string && data.license.size() >= 1 && data.license.size() <= 200)) &&
+        data.visibility == 'public' &&
+        data.createdByUid is string &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminUser(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt']) &&
+        data.uid is string &&
+        data.uid == uid &&
+        isValidId(data.uid) &&
+        data.email is string &&
+        data.email.size() >= 3 &&
+        data.email.size() <= 254 &&
+        data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$') &&
+        (!('displayName' in data) || (data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120)) &&
+        data.role == 'admin' &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Collection: /catalog_tracks/{trackId} ---
+    match /catalog_tracks/{trackId} {
+      // Public non-PII tracks: get requires valid ID & public visibility; list strictly checks resource.data
+      allow get: if isValidId(trackId) && resource != null && existing().visibility == 'public';
+      allow list: if existing().visibility == 'public';
+
+      // Create: Admin terverifikasi saja, strict timestamps & identity match
+      allow create: if isVerifiedUser() &&
+        isValidId(trackId) &&
+        isValidCatalogTrack(incoming(), trackId) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+
+      // Update: Validation blueprint wraps update, immutable audit fields, action-based hasOnly
+      allow update: if isVerifiedUser() &&
+        isValidId(trackId) &&
+        isValidCatalogTrack(incoming(), trackId) &&
+        incoming().id == existing().id &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'artist', 'album', 'genre', 'duration',
+            'cover', 'audioUrl', 'audioPublicId', 'coverPublicId',
+            'year', 'featured', 'license', 'updatedAt'
+          ])
+        );
+
+      // Delete: Admin terverifikasi saja
+      allow delete: if isVerifiedUser() && isValidId(trackId) && isAdmin();
+    }
+
+    // --- Collection: /admins/{uid} ---
+    match /admins/{uid} {
+      // PII Isolated: no list queries allowed; only owner or bootstrap admin can get
+      allow get: if isVerifiedUser() && isValidId(uid) && (isOwner(uid) || isBootstrapAdmin());
+      allow list: if false;
+
+      // Only bootstrap admin can provision/update/remove admin records (no self-assigned roles)
+      allow create: if isBootstrapAdmin() &&
+        isValidId(uid) &&
+        isValidAdminUser(incoming(), uid) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isBootstrapAdmin() &&
+        isValidId(uid) &&
+        isValidAdminUser(incoming(), uid) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'role', 'updatedAt']);
+
+      allow delete: if isBootstrapAdmin() && isValidId(uid);
+    }
+  }
+}

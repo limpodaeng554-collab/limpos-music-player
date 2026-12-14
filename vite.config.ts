@@ -58,6 +58,7 @@ export default defineConfig(() => {
         },
         workbox: {
           // Cache app shell assets only; NEVER auto-cache MP3 music files
+          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           globIgnores: ['**/music/**', '**/*.mp3'],
           navigateFallback: 'index.html',
@@ -148,7 +149,8 @@ export default defineConfig(() => {
       },
     },
     server: {
-      hmr: process.env.DISABLE_HMR !== 'true',
+      hmr: false as const,
+      ws: false as const,
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
     },
   };
