@@ -1,0 +1,8 @@
+{
+  "name": "LIMPO'S MUSIC PLAYER",
+  "description": "Pemutar musik web gratis biaya Rp0 dengan perpustakaan musik bersama, playlist lokal IndexedDB, dan dukungan PWA.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

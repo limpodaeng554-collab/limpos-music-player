@@ -1,0 +1,478 @@
+import React, {useCallback, useRef, useState} from 'react';
+import {
+  Compass,
+  Disc3,
+  FolderGit2,
+  Heart,
+  Home,
+  Info,
+  ListMusic,
+  Menu,
+  Music,
+  RefreshCw,
+  Search,
+  Settings,
+  Tag,
+  Users,
+  X,
+} from 'lucide-react';
+import {AddToPlaylistModal} from './components/AddToPlaylistModal';
+import {BrandLogo} from './components/BrandLogo';
+import {OfflineIndicator} from './components/OfflineIndicator';
+import {PlayerBar} from './components/PlayerBar';
+import {PWAInstallButton} from './components/PWAInstallButton';
+import {QueueDrawer} from './components/QueueDrawer';
+import {LibraryProvider, useLibrary} from './context/LibraryContext';
+import {PlayerProvider} from './context/PlayerContext';
+import {AdminGuidePage} from './pages/AdminGuidePage';
+import {AlbumPage} from './pages/AlbumPage';
+import {ArtisPage} from './pages/ArtisPage';
+import {BerandaPage} from './pages/BerandaPage';
+import {FavoritPage} from './pages/FavoritPage';
+import {GenrePage} from './pages/GenrePage';
+import {JelajahiPage} from './pages/JelajahiPage';
+import {PengaturanPage} from './pages/PengaturanPage';
+import {PlaylistPage} from './pages/PlaylistPage';
+import {SemuaLaguPage} from './pages/SemuaLaguPage';
+import {TentangPage} from './pages/TentangPage';
+import {NavigationState, PageId, Track} from './types/music';
+
+interface NavItem {
+  id: PageId;
+  label: string;
+  icon: React.ReactNode;
+}
+
+const PRIMARY_NAV: NavItem[] = [
+  {id: 'beranda', label: 'Beranda', icon: <Home size={18} />},
+  {id: 'jelajahi', label: 'Jelajahi Musik', icon: <Compass size={18} />},
+  {id: 'semua-lagu', label: 'Semua Lagu', icon: <Music size={18} />},
+  {id: 'album', label: 'Album', icon: <Disc3 size={18} />},
+  {id: 'artis', label: 'Artis', icon: <Users size={18} />},
+  {id: 'genre', label: 'Genre', icon: <Tag size={18} />},
+];
+
+const LIBRARY_NAV: NavItem[] = [
+  {id: 'playlist', label: 'Playlist', icon: <ListMusic size={18} />},
+  {id: 'favorit', label: 'Favorit', icon: <Heart size={18} />},
+];
+
+const SYSTEM_NAV: NavItem[] = [
+  {id: 'admin', label: 'Panduan Admin', icon: <FolderGit2 size={18} />},
+  {id: 'tentang', label: 'Tentang Aplikasi', icon: <Info size={18} />},
+  {id: 'pengaturan', label: 'Pengaturan', icon: <Settings size={18} />},
+];
+
+const AppShell: React.FC<{
+  searchInputRef: React.RefObject<HTMLInputElement | null>;
+  nav: NavigationState;
+  setNav: React.Dispatch<React.SetStateAction<NavigationState>>;
+  searchQuery: string;
+  setSearchQuery: React.Dispatch<React.SetStateAction<string>>;
+}> = ({searchInputRef, nav, setNav, searchQuery, setSearchQuery}) => {
+  const {catalogLoading, catalogError, reloadCatalog, toast} = useLibrary();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [playlistModalTrack, setPlaylistModalTrack] = useState<Track | null>(null);
+
+  const navigateTo = useCallback(
+    (page: PageId) => {
+      setNav({page});
+      setMobileMenuOpen(false);
+      window.scrollTo({top: 0, behavior: 'smooth'});
+    },
+    [setNav],
+  );
+
+  const handleSelectAlbum = useCallback(
+    (album?: string) => {
+      setNav({page: 'album', selectedAlbum: album});
+      setMobileMenuOpen(false);
+      window.scrollTo({top: 0, behavior: 'smooth'});
+    },
+    [setNav],
+  );
+
+  const handleSelectArtist = useCallback(
+    (artist?: string) => {
+      setNav({page: 'artis', selectedArtist: artist});
+      setMobileMenuOpen(false);
+      window.scrollTo({top: 0, behavior: 'smooth'});
+    },
+    [setNav],
+  );
+
+  const handleSelectGenre = useCallback(
+    (genre?: string) => {
+      setNav({page: 'genre', selectedGenre: genre});
+      setMobileMenuOpen(false);
+      window.scrollTo({top: 0, behavior: 'smooth'});
+    },
+    [setNav],
+  );
+
+  const handleSelectPlaylist = useCallback(
+    (playlistId?: string) => {
+      setNav({page: 'playlist', selectedPlaylistId: playlistId});
+      setMobileMenuOpen(false);
+      window.scrollTo({top: 0, behavior: 'smooth'});
+    },
+    [setNav],
+  );
+
+  const handleSearchInput = (val: string) => {
+    setSearchQuery(val);
+    if (nav.page !== 'jelajahi') {
+      setNav({page: 'jelajahi'});
+    }
+  };
+
+  const renderNavSection = (title: string, items: NavItem[]) => (
+    <div className="space-y-1">
+      <p className="px-3 text-[11px] font-medium text-zinc-500">{title}</p>
+      {items.map((item) => {
+        const active = nav.page === item.id;
+        return (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => navigateTo(item.id)}
+            className={`w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors whitespace-nowrap cursor-pointer ${
+              active
+                ? 'bg-gradient-to-r from-violet-600/20 to-blue-600/15 text-white border border-violet-500/30'
+                : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100 border border-transparent'
+            }`}
+          >
+            <span className={active ? 'text-violet-400' : 'text-zinc-500'}>{item.icon}</span>
+            <span className="truncate">{item.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const renderPage = () => {
+    if (catalogLoading) {
+      return (
+        <div className="space-y-6 animate-pulse" aria-busy="true" aria-label="Memuat katalog">
+          <div className="h-64 rounded-2xl bg-white/[0.04] border border-white/[0.06]" />
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="h-20 rounded-xl bg-white/[0.04]" />
+            ))}
+          </div>
+          <div className="space-y-2">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <div key={i} className="h-14 rounded-xl bg-white/[0.04]" />
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    if (catalogError && nav.page !== 'pengaturan' && nav.page !== 'tentang' && nav.page !== 'admin') {
+      return (
+        <div className="rounded-2xl border border-rose-500/30 bg-rose-950/20 p-8 text-center max-w-lg mx-auto my-12">
+          <h2 className="font-display text-lg font-semibold text-white">
+            Katalog Musik Tidak Dapat Dimuat
+          </h2>
+          <p className="mt-2 text-sm text-zinc-300">{catalogError}</p>
+          <button
+            type="button"
+            onClick={() => void reloadCatalog()}
+            className="mt-5 inline-flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-2.5 text-xs font-semibold text-white hover:bg-violet-500 cursor-pointer"
+          >
+            <RefreshCw size={14} />
+            <span>Coba Muat Ulang</span>
+          </button>
+        </div>
+      );
+    }
+
+    switch (nav.page) {
+      case 'beranda':
+        return (
+          <BerandaPage
+            onNavigate={navigateTo}
+            onSelectAlbum={handleSelectAlbum}
+            onSelectArtist={handleSelectArtist}
+            onAddToPlaylist={setPlaylistModalTrack}
+          />
+        );
+      case 'jelajahi':
+        return (
+          <JelajahiPage
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            onSelectArtist={handleSelectArtist}
+            onSelectAlbum={handleSelectAlbum}
+            onSelectGenre={handleSelectGenre}
+            onAddToPlaylist={setPlaylistModalTrack}
+          />
+        );
+      case 'semua-lagu':
+        return (
+          <SemuaLaguPage
+            onSelectArtist={handleSelectArtist}
+            onSelectAlbum={handleSelectAlbum}
+            onAddToPlaylist={setPlaylistModalTrack}
+          />
+        );
+      case 'album':
+        return (
+          <AlbumPage
+            selectedAlbum={nav.selectedAlbum}
+            onSelectAlbum={handleSelectAlbum}
+            onSelectArtist={handleSelectArtist}
+            onAddToPlaylist={setPlaylistModalTrack}
+          />
+        );
+      case 'artis':
+        return (
+          <ArtisPage
+            selectedArtist={nav.selectedArtist}
+            onSelectArtist={handleSelectArtist}
+            onSelectAlbum={handleSelectAlbum}
+            onAddToPlaylist={setPlaylistModalTrack}
+          />
+        );
+      case 'genre':
+        return (
+          <GenrePage
+            selectedGenre={nav.selectedGenre}
+            onSelectGenre={handleSelectGenre}
+            onSelectArtist={handleSelectArtist}
+            onSelectAlbum={handleSelectAlbum}
+            onAddToPlaylist={setPlaylistModalTrack}
+          />
+        );
+      case 'playlist':
+        return (
+          <PlaylistPage
+            selectedPlaylistId={nav.selectedPlaylistId}
+            onSelectPlaylist={handleSelectPlaylist}
+            onSelectArtist={handleSelectArtist}
+            onSelectAlbum={handleSelectAlbum}
+            onAddToPlaylist={setPlaylistModalTrack}
+          />
+        );
+      case 'favorit':
+        return (
+          <FavoritPage
+            onSelectArtist={handleSelectArtist}
+            onSelectAlbum={handleSelectAlbum}
+            onAddToPlaylist={setPlaylistModalTrack}
+          />
+        );
+      case 'admin':
+        return <AdminGuidePage />;
+      case 'tentang':
+        return <TentangPage onNavigate={navigateTo} />;
+      case 'pengaturan':
+        return <PengaturanPage />;
+      default:
+        return null;
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex">
+      {/* Desktop Sidebar */}
+      <aside className="hidden lg:flex w-[256px] shrink-0 flex-col border-r border-[var(--border-hairline)] bg-[#0B0B0F] sticky top-0 h-screen pb-24">
+        <div className="px-5 py-5 border-b border-[var(--border-hairline)]">
+          <button
+            type="button"
+            onClick={() => navigateTo('beranda')}
+            className="text-left focus-visible:outline-none cursor-pointer"
+          >
+            <BrandLogo />
+          </button>
+        </div>
+
+        <nav
+          aria-label="Navigasi Utama"
+          className="flex-1 overflow-y-auto px-3 py-5 space-y-6"
+        >
+          {renderNavSection('Katalog Bersama', PRIMARY_NAV)}
+          {renderNavSection('Koleksi Pribadi', LIBRARY_NAV)}
+          {renderNavSection('Aplikasi & Admin', SYSTEM_NAV)}
+        </nav>
+      </aside>
+
+      {/* Mobile Full Navigation Drawer */}
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 z-50 flex lg:hidden bg-black/70 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Menu Navigasi"
+        >
+          <div className="flex h-full w-72 flex-col border-r border-white/10 bg-[#0B0B0F] p-4">
+            <div className="flex items-center justify-between pb-4 border-b border-white/[0.08]">
+              <BrandLogo compact />
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-zinc-400 hover:text-white cursor-pointer"
+                aria-label="Tutup menu"
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <nav className="mt-4 flex-1 overflow-y-auto space-y-5">
+              {renderNavSection('Katalog Bersama', PRIMARY_NAV)}
+              {renderNavSection('Koleksi Pribadi', LIBRARY_NAV)}
+              {renderNavSection('Aplikasi & Admin', SYSTEM_NAV)}
+            </nav>
+          </div>
+          <button
+            type="button"
+            className="flex-1"
+            onClick={() => setMobileMenuOpen(false)}
+            aria-label="Tutup overlay"
+          />
+        </div>
+      )}
+
+      {/* Main Column */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        <OfflineIndicator />
+
+        {/* Sticky Top Header */}
+        <header className="sticky top-0 z-20 flex items-center justify-between gap-4 border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)]/90 backdrop-blur-md px-4 sm:px-6 lg:px-8 h-13 lg:h-16">
+          <div className="flex items-center gap-3 lg:hidden min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-zinc-300 hover:bg-white/5 cursor-pointer"
+              aria-label="Buka menu navigasi"
+            >
+              <Menu size={20} />
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateTo('beranda')}
+              className="truncate cursor-pointer"
+            >
+              <BrandLogo compact />
+            </button>
+          </div>
+
+          <div className="hidden lg:block relative w-full max-w-md">
+            <Search
+              size={16}
+              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400"
+            />
+            <input
+              ref={searchInputRef}
+              type="search"
+              value={searchQuery}
+              onChange={(e) => handleSearchInput(e.target.value)}
+              placeholder="Cari lagu, artis, album, atau genre... (/)"
+              aria-label="Pencarian musik"
+              className="w-full rounded-xl border border-white/10 bg-[var(--bg-surface)] py-2 pl-10 pr-4 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-violet-500 focus:outline-none"
+            />
+          </div>
+
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => navigateTo('jelajahi')}
+              className="lg:hidden min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-zinc-300 hover:bg-white/5 cursor-pointer"
+              aria-label="Cari musik"
+            >
+              <Search size={19} />
+            </button>
+            <PWAInstallButton variant="header" />
+          </div>
+        </header>
+
+        {/* Page Content */}
+        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 lg:py-8 pb-36 lg:pb-28 max-w-7xl w-full mx-auto">
+          {renderPage()}
+        </main>
+      </div>
+
+      {/* Mobile Bottom Tab Bar */}
+      <nav
+        aria-label="Navigasi Bawah"
+        className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-4 h-[56px] border-t border-white/[0.08] bg-[#0B0B10]/95 backdrop-blur-xl lg:hidden"
+      >
+        {(
+          [
+            {id: 'beranda', label: 'Beranda', icon: Home},
+            {id: 'jelajahi', label: 'Jelajahi', icon: Compass},
+            {id: 'playlist', label: 'Playlist', icon: ListMusic},
+            {id: 'favorit', label: 'Favorit', icon: Heart},
+          ] as const
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const active = nav.page === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => navigateTo(tab.id)}
+              className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors cursor-pointer ${
+                active ? 'text-violet-400' : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              <Icon size={19} />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Persistent Audio Player Bar & Queue Drawer */}
+      <PlayerBar
+        onNavigateArtist={handleSelectArtist}
+        onNavigateAlbum={handleSelectAlbum}
+      />
+      <QueueDrawer />
+
+      {/* Add to Playlist Modal */}
+      <AddToPlaylistModal
+        track={playlistModalTrack}
+        onClose={() => setPlaylistModalTrack(null)}
+      />
+
+      {/* Non-intrusive Action Toast */}
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed top-20 right-4 sm:right-6 z-50 rounded-xl border border-violet-500/35 bg-[#141220]/95 backdrop-blur-md px-4 py-2.5 text-xs font-medium text-zinc-100 shadow-2xl"
+        >
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default function App() {
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const [nav, setNav] = useState<NavigationState>({page: 'beranda'});
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const handleFocusSearch = useCallback(() => {
+    setNav({page: 'jelajahi'});
+    window.setTimeout(() => {
+      searchInputRef.current?.focus();
+    }, 50);
+  }, []);
+
+  return (
+    <LibraryProvider>
+      <PlayerProvider onFocusSearch={handleFocusSearch}>
+        <AppShell
+          searchInputRef={searchInputRef}
+          nav={nav}
+          setNav={setNav}
+          searchQuery={searchQuery}
+          setSearchQuery={setSearchQuery}
+        />
+      </PlayerProvider>
+    </LibraryProvider>
+  );
+}
