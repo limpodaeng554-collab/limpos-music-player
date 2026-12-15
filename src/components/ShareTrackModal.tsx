@@ -29,19 +29,23 @@ interface ShareTrackModalProps {
 }
 
 export const ShareTrackModal: React.FC<ShareTrackModalProps> = ({track, onClose}) => {
-  const {siteBranding, firestoreTrackIds, showToast} = useLibrary();
+  const {siteBranding, firestoreTrackIds, trackMap, showToast} = useLibrary();
+  const liveTrack = useMemo(
+    () => (track ? trackMap.get(track.id) || track : null),
+    [track, trackMap],
+  );
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedFull, setCopiedFull] = useState(false);
   const [downloadingCard, setDownloadingCard] = useState(false);
   const workerConfigured = isShareWorkerConfigured();
 
   const shareUrl = useMemo(
-    () => (track ? buildTrackShareUrl(track.id, track.updatedAt) : ''),
-    [track],
+    () => (liveTrack ? buildTrackShareUrl(liveTrack.id, liveTrack.updatedAt) : ''),
+    [liveTrack],
   );
   const shareText = useMemo(
-    () => (track ? buildTrackShareMessage(track, siteBranding.siteName) : ''),
-    [track, siteBranding.siteName],
+    () => (liveTrack ? buildTrackShareMessage(liveTrack, siteBranding.siteName) : ''),
+    [liveTrack, siteBranding.siteName],
   );
   const shareDomain = useMemo(() => {
     try {
@@ -55,10 +59,10 @@ export const ShareTrackModal: React.FC<ShareTrackModalProps> = ({track, onClose}
     setCopiedLink(false);
     setCopiedFull(false);
     setDownloadingCard(false);
-  }, [track]);
+  }, [liveTrack?.id, liveTrack?.updatedAt]);
 
   useEffect(() => {
-    if (!track) return;
+    if (!liveTrack) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         onClose();
@@ -66,9 +70,9 @@ export const ShareTrackModal: React.FC<ShareTrackModalProps> = ({track, onClose}
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [track, onClose]);
+  }, [liveTrack, onClose]);
 
-  if (!track) return null;
+  if (!liveTrack) return null;
 
   const whatsappHref = `https://wa.me/?text=${encodeURIComponent(`${shareText}\n${shareUrl}`)}`;
   const telegramHref = `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(shareText)}`;
@@ -78,7 +82,7 @@ export const ShareTrackModal: React.FC<ShareTrackModalProps> = ({track, onClose}
     const ok = await copyTextToClipboard(shareUrl);
     if (ok) {
       setCopiedLink(true);
-      showToast(`Tautan lagu "${track.title}" disalin.`);
+      showToast(`Tautan lagu "${liveTrack.title}" disalin.`);
       window.setTimeout(() => setCopiedLink(false), 2200);
     } else {
       showToast('Salin tautan secara manual dari kotak URL.');
@@ -89,7 +93,7 @@ export const ShareTrackModal: React.FC<ShareTrackModalProps> = ({track, onClose}
     const ok = await copyTextToClipboard(`${shareText}\n${shareUrl}`);
     if (ok) {
       setCopiedFull(true);
-      showToast(`Pesan & tautan "${track.title}" disalin.`);
+      showToast(`Pesan & tautan "${liveTrack.title}" disalin.`);
       window.setTimeout(() => setCopiedFull(false), 2200);
     } else {
       showToast('Gagal menyalin otomatis. Gunakan kotak tautan di atas.');
@@ -97,9 +101,9 @@ export const ShareTrackModal: React.FC<ShareTrackModalProps> = ({track, onClose}
   };
 
   const handleNativeShare = async () => {
-    const status = await shareTrackNatively(track, siteBranding.siteName);
+    const status = await shareTrackNatively(liveTrack, siteBranding.siteName);
     if (status === 'shared') {
-      showToast(`"${track.title}" beserta gambar cover dibagikan.`);
+      showToast(`"${liveTrack.title}" beserta gambar cover dibagikan.`);
       onClose();
     } else if (status === 'unsupported') {
       await handleCopyUrl();
@@ -109,9 +113,9 @@ export const ShareTrackModal: React.FC<ShareTrackModalProps> = ({track, onClose}
   const handleDownloadCoverCard = async () => {
     setDownloadingCard(true);
     try {
-      const ok = await downloadTrackCoverCard(track, siteBranding.siteName);
+      const ok = await downloadTrackCoverCard(liveTrack, siteBranding.siteName);
       if (ok) {
-        showToast(`Gambar cover "${track.title}" berhasil diunduh.`);
+        showToast(`Gambar cover "${liveTrack.title}" berhasil diunduh.`);
       } else {
         showToast('Gambar cover tidak dapat diunduh dari sumber saat ini.');
       }
@@ -150,8 +154,8 @@ export const ShareTrackModal: React.FC<ShareTrackModalProps> = ({track, onClose}
         <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#09090B]">
           <div className="relative h-40 w-full overflow-hidden bg-zinc-900">
             <ArtworkImage
-              src={track.cover}
-              alt={track.title}
+              src={liveTrack.cover}
+              alt={liveTrack.title}
               className="h-full w-full object-cover"
               iconSize={40}
             />
@@ -160,14 +164,14 @@ export const ShareTrackModal: React.FC<ShareTrackModalProps> = ({track, onClose}
               <p className="text-[11px] font-medium text-violet-300 truncate">
                 {siteBranding.siteName || "LIMPO'S MUSIC PLAYER"}
               </p>
-              <p className="text-sm font-semibold text-white truncate">{track.title}</p>
+              <p className="text-sm font-semibold text-white truncate">{liveTrack.title}</p>
               <p className="text-xs text-zinc-300 truncate">
-                {track.artist} · {track.album} ·{' '}
-                <span className="font-mono-tabular">{formatDuration(track.duration)}</span>
-                {firestoreTrackIds.has(track.id) && (
+                {liveTrack.artist} · {liveTrack.album} ·{' '}
+                <span className="font-mono-tabular">{formatDuration(liveTrack.duration)}</span>
+                {firestoreTrackIds.has(liveTrack.id) && (
                   <span className="font-mono-tabular text-violet-300">
                     {' '}
-                    · {formatPlayCount(track.playCount ?? 0)}
+                    · {formatPlayCount(liveTrack.playCount ?? 0)}
                   </span>
                 )}
               </p>

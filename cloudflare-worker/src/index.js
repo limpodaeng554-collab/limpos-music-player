@@ -68,6 +68,17 @@ function buildCanonicalShareUrl(url, basePath, trackId) {
   return canonical.toString();
 }
 
+function extractVersionCacheKey(url) {
+  const pairs = [];
+  for (const key of ALLOWED_VERSION_PARAMS) {
+    const rawVal = (url.searchParams.get(key) || '').trim();
+    if (VALID_VERSION_PARAM_RE.test(rawVal)) {
+      pairs.push(`${key}=${rawVal}`);
+    }
+  }
+  return pairs.join('&');
+}
+
 function isSocialCrawler(request, url) {
   if (url.searchParams.get('og_preview') === '1') {
     return true;
@@ -106,7 +117,25 @@ function optimizeOgCoverUrl(rawCover, githubPagesBaseUrl) {
       const idx = safeHttps.indexOf(uploadMarker);
       const prefix = safeHttps.slice(0, idx + uploadMarker.length);
       const rest = safeHttps.slice(idx + uploadMarker.length);
-      if (rest && !rest.startsWith('f_')) {
+      if (rest) {
+        const slashIdx = rest.indexOf('/');
+        const firstSegment = slashIdx === -1 ? '' : rest.slice(0, slashIdx);
+        const isTransformSegment =
+          firstSegment &&
+          !/^v\d+$/.test(firstSegment) &&
+          /(^|,)(?:f|q|w|h|c|dpr|fl|e|g|ar)_/.test(firstSegment);
+
+        if (isTransformSegment) {
+          if (/(?:^|,)f_jpg(?:,|$)/.test(firstSegment)) {
+            return safeHttps;
+          }
+          const updatedSegment = /(?:^|,)f_[a-z0-9]+(?:,|$)/.test(firstSegment)
+            ? firstSegment.replace(/(^|,)f_[a-z0-9]+(?=,|$)/g, '$1f_jpg')
+            : `f_jpg,q_auto:good,w_1024,h_1024,c_limit/${firstSegment}`;
+          const tail = rest.slice(slashIdx + 1);
+          return `${prefix}${updatedSegment}/${tail}`;
+        }
+
         return `${prefix}f_jpg,q_auto:good,w_1024,h_1024,c_limit/${rest}`;
       }
     }
@@ -120,9 +149,12 @@ function optimizeOgCoverUrl(rawCover, githubPagesBaseUrl) {
   }
 }
 
-async function fetchJsonWithEdgeCache(apiUrl, cacheTtlSeconds = 60) {
+async function fetchJsonWithEdgeCache(apiUrl, cacheTtlSeconds = 60, cacheVariantKey = '') {
   const cache = typeof caches !== 'undefined' ? caches.default : null;
-  const cacheReq = new Request(apiUrl, {method: 'GET'});
+  const cacheKeyUrl = cacheVariantKey
+    ? `${apiUrl}?_wv=${encodeURIComponent(cacheVariantKey)}`
+    : apiUrl;
+  const cacheReq = new Request(cacheKeyUrl, {method: 'GET'});
 
   if (cache) {
     const cached = await cache.match(cacheReq);
@@ -154,7 +186,7 @@ async function fetchJsonWithEdgeCache(apiUrl, cacheTtlSeconds = 60) {
   return resp.json();
 }
 
-async function fetchPublicTrack(trackId, env) {
+async function fetchPublicTrack(trackId, env, versionKey = '') {
   const projectId = env.FIREBASE_PROJECT_ID || DEFAULT_PROJECT_ID;
   const databaseId = env.FIRESTORE_DATABASE_ID || DEFAULT_DATABASE_ID;
   const docUrl =
@@ -162,7 +194,7 @@ async function fetchPublicTrack(trackId, env) {
     `/databases/${encodeURIComponent(databaseId)}` +
     `/documents/catalog_tracks/${encodeURIComponent(trackId)}`;
 
-  const docJson = await fetchJsonWithEdgeCache(docUrl, 15);
+  const docJson = await fetchJsonWithEdgeCache(docUrl, 15, versionKey);
   if (!docJson || !docJson.fields) {
     return null;
   }
@@ -206,7 +238,7 @@ async function fetchSiteName(env) {
 
 function inferImageMimeType(imageUrl) {
   const lower = String(imageUrl || '').toLowerCase();
-  if (lower.includes('/f_jpg') || /\.jpe?g(?:[?#]|$)/.test(lower)) {
+  if (/(?:\/|,)f_jpg(?:,|\/|$)/.test(lower) || /\.jpe?g(?:[?#]|$)/.test(lower)) {
     return 'image/jpeg';
   }
   if (/\.png(?:[?#]|$)/.test(lower)) {
@@ -296,7 +328,7 @@ export function renderOpenGraphHtml({
     <meta name="twitter:description" content="${safeDesc}" />
     <meta name="twitter:image" content="${safeImage}" />
     <meta name="twitter:image:alt" content="${safeImageAlt}" />
-    <link rel="canonical" href="${safeTarget}" />
+    <link rel="canonical" href="${safeUrl}" />
   </head>
   <body style="background:#09090B;color:#F4F4F5;font-family:system-ui,-apple-system,sans-serif;margin:0;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px;">
     <main style="max-width:420px;width:100%;background:#111116;border:1px solid rgba(255,255,255,0.1);border-radius:16px;overflow:hidden;">
@@ -349,9 +381,10 @@ export async function handleShareRequest(request, env = {}) {
     });
   }
 
+  const versionCacheKey = extractVersionCacheKey(url);
   const [siteName, track] = await Promise.all([
     fetchSiteName(env),
-    trackId ? fetchPublicTrack(trackId, env) : Promise.resolve(null),
+    trackId ? fetchPublicTrack(trackId, env, versionCacheKey) : Promise.resolve(null),
   ]);
 
   const baseDesc = env.DEFAULT_DESCRIPTION || DEFAULT_DESCRIPTION;

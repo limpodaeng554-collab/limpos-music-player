@@ -90,6 +90,17 @@ export function validateCatalog(raw: unknown): {
     }
     seenIds.add(id);
 
+    const rawUpdatedAt = t.updatedAt;
+    const parsedUpdatedAt =
+      typeof rawUpdatedAt === 'number' && Number.isFinite(rawUpdatedAt) && rawUpdatedAt > 0
+        ? Math.floor(rawUpdatedAt)
+        : typeof rawUpdatedAt === 'string' && rawUpdatedAt.trim()
+          ? (() => {
+              const ms = Date.parse(rawUpdatedAt);
+              return Number.isFinite(ms) && ms > 0 ? Math.floor(ms) : undefined;
+            })()
+          : undefined;
+
     validTracks.push({
       id,
       title,
@@ -102,6 +113,7 @@ export function validateCatalog(raw: unknown): {
       year: typeof t.year === 'number' ? t.year : undefined,
       featured: Boolean(t.featured),
       license: typeof t.license === 'string' ? t.license : undefined,
+      updatedAt: parsedUpdatedAt,
     });
   });
 
