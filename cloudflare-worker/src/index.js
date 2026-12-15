@@ -1,4 +1,6 @@
 const VALID_TRACK_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
+const VALID_VERSION_PARAM_RE = /^[a-zA-Z0-9._-]{1,64}$/;
+const ALLOWED_VERSION_PARAMS = ['v', 'cb', 't'];
 
 const CRAWLER_UA_RE =
   /(whatsapp|facebookexternalhit|facebot|telegrambot|twitterbot|discordbot|slackbot|linkedinbot|pinterest|skypeuripreview|applebot|googlebot|bingbot|duckduckbot|yandexbot|vkshare|viber|line-poker|line\/|embedly|quora link preview|outbrain|bitlybot|ia_archiver|rogerbot|showyoubot|redditbot|curl\/|wget\/|python-requests|go-http-client|meta-externalagent)/i;
@@ -52,6 +54,20 @@ function extractTrackId(url) {
   return null;
 }
 
+function buildCanonicalShareUrl(url, basePath, trackId) {
+  const canonical = new URL(`${url.origin}${basePath}`);
+  if (trackId) {
+    canonical.searchParams.set('lagu', trackId);
+  }
+  for (const key of ALLOWED_VERSION_PARAMS) {
+    const rawVal = (url.searchParams.get(key) || '').trim();
+    if (VALID_VERSION_PARAM_RE.test(rawVal)) {
+      canonical.searchParams.set(key, rawVal);
+    }
+  }
+  return canonical.toString();
+}
+
 function isSocialCrawler(request, url) {
   if (url.searchParams.get('og_preview') === '1') {
     return true;
@@ -80,7 +96,7 @@ function optimizeOgCoverUrl(rawCover, githubPagesBaseUrl) {
 
   if (/^https?:\/\//i.test(trimmed)) {
     const safeHttps = trimmed.replace(/^http:\/\//i, 'https://');
-    // Convert unsigned Cloudinary images to fast crawler-friendly JPEG (<= 1200px)
+    // Convert unsigned Cloudinary images to fast crawler-friendly JPEG (<= 1024px)
     const uploadMarker = '/image/upload/';
     if (
       safeHttps.includes('res.cloudinary.com/') &&
@@ -91,7 +107,7 @@ function optimizeOgCoverUrl(rawCover, githubPagesBaseUrl) {
       const prefix = safeHttps.slice(0, idx + uploadMarker.length);
       const rest = safeHttps.slice(idx + uploadMarker.length);
       if (rest && !rest.startsWith('f_')) {
-        return `${prefix}f_jpg,q_auto:good,w_1200,h_1200,c_limit/${rest}`;
+        return `${prefix}f_jpg,q_auto:good,w_1024,h_1024,c_limit/${rest}`;
       }
     }
     return safeHttps;
@@ -146,7 +162,7 @@ async function fetchPublicTrack(trackId, env) {
     `/databases/${encodeURIComponent(databaseId)}` +
     `/documents/catalog_tracks/${encodeURIComponent(trackId)}`;
 
-  const docJson = await fetchJsonWithEdgeCache(docUrl, 60);
+  const docJson = await fetchJsonWithEdgeCache(docUrl, 15);
   if (!docJson || !docJson.fields) {
     return null;
   }
@@ -180,7 +196,7 @@ async function fetchSiteName(env) {
     `/documents/site_settings/branding`;
 
   try {
-    const brandingJson = await fetchJsonWithEdgeCache(brandingUrl, 120);
+    const brandingJson = await fetchJsonWithEdgeCache(brandingUrl, 30);
     const customName = readStringField(brandingJson && brandingJson.fields, 'siteName');
     return customName || fallbackName;
   } catch {
@@ -202,6 +218,29 @@ function inferImageMimeType(imageUrl) {
   return 'image/jpeg';
 }
 
+const KNOWN_SQUARE_1024_COVERS = [
+  '/covers/senja-elektrik.jpg',
+  '/covers/akustik-sunyi.jpg',
+  '/covers/frekuensi-langit.jpg',
+  '/covers/gema-nusantara.jpg',
+  '/covers/harmoni-malam.jpg',
+];
+
+function inferKnownImageDimensions(imageUrl) {
+  const lower = String(imageUrl || '').toLowerCase().split(/[?#]/)[0];
+  if (lower.endsWith('/pwa-512x512.png')) {
+    return {width: '512', height: '512'};
+  }
+  if (lower.endsWith('/covers/hero-studio.jpg')) {
+    return {width: '1376', height: '768'};
+  }
+  if (KNOWN_SQUARE_1024_COVERS.some((suffix) => lower.endsWith(suffix))) {
+    return {width: '1024', height: '1024'};
+  }
+  // Do not declare width/height when actual uploaded Cloudinary/external image dimensions cannot be guaranteed
+  return null;
+}
+
 export function renderOpenGraphHtml({
   siteName,
   ogType,
@@ -210,6 +249,7 @@ export function renderOpenGraphHtml({
   ogImage,
   ogUrl,
   targetAppUrl,
+  githubPagesBaseUrl,
   track,
 }) {
   const safeSiteName = escapeHtml(siteName);
@@ -218,11 +258,13 @@ export function renderOpenGraphHtml({
   const safeDesc = escapeHtml(ogDescription);
   const safeImage = escapeHtml(ogImage);
   const safeImageType = escapeHtml(inferImageMimeType(ogImage));
-  const isDefaultIcon = String(ogImage || '').includes('pwa-512x512.png');
-  const imageWidth = isDefaultIcon ? '512' : '1200';
-  const imageHeight = isDefaultIcon ? '512' : '1200';
+  const dimensions = inferKnownImageDimensions(ogImage);
+  const dimensionMetaTags = dimensions
+    ? `\n    <meta property="og:image:width" content="${dimensions.width}" />\n    <meta property="og:image:height" content="${dimensions.height}" />`
+    : '';
   const safeUrl = escapeHtml(ogUrl);
   const safeTarget = escapeHtml(targetAppUrl);
+  const safeAssetsBase = escapeHtml(normalizeBaseUrl(githubPagesBaseUrl));
   const safeImageAlt = escapeHtml(
     track ? `Cover ${track.title} — ${track.artist}` : siteName,
   );
@@ -237,6 +279,9 @@ export function renderOpenGraphHtml({
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>${pageTitle}</title>
     <meta name="description" content="${safeDesc}" />
+    <link rel="icon" type="image/svg+xml" href="${safeAssetsBase}icon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="${safeAssetsBase}pwa-192x192.png" />
+    <link rel="apple-touch-icon" href="${safeAssetsBase}apple-touch-icon.png" />
     <meta property="og:site_name" content="${safeSiteName}" />
     <meta property="og:type" content="${safeType}" />
     <meta property="og:title" content="${safeTitle}" />
@@ -244,9 +289,7 @@ export function renderOpenGraphHtml({
     <meta property="og:url" content="${safeUrl}" />
     <meta property="og:image" content="${safeImage}" />
     <meta property="og:image:secure_url" content="${safeImage}" />
-    <meta property="og:image:type" content="${safeImageType}" />
-    <meta property="og:image:width" content="${imageWidth}" />
-    <meta property="og:image:height" content="${imageHeight}" />
+    <meta property="og:image:type" content="${safeImageType}" />${dimensionMetaTags}
     <meta property="og:image:alt" content="${safeImageAlt}" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="${safeTitle}" />
@@ -282,6 +325,14 @@ export async function handleShareRequest(request, env = {}) {
   }
 
   const githubPagesBaseUrl = normalizeBaseUrl(env.GITHUB_PAGES_URL);
+
+  if (url.pathname === '/favicon.ico') {
+    return Response.redirect(`${githubPagesBaseUrl}pwa-192x192.png`, 302);
+  }
+  if (url.pathname === '/icon.svg') {
+    return Response.redirect(`${githubPagesBaseUrl}icon.svg`, 302);
+  }
+
   const trackId = extractTrackId(url);
   const targetAppUrl = trackId
     ? `${githubPagesBaseUrl}?lagu=${encodeURIComponent(trackId)}`
@@ -310,9 +361,7 @@ export async function handleShareRequest(request, env = {}) {
     : baseDesc;
   const ogImage = optimizeOgCoverUrl(track && track.cover, githubPagesBaseUrl);
   const basePath = url.pathname === '/' ? '/' : url.pathname;
-  const canonicalShareUrl = trackId
-    ? `${url.origin}${basePath}?lagu=${encodeURIComponent(trackId)}`
-    : `${url.origin}${basePath}`;
+  const canonicalShareUrl = buildCanonicalShareUrl(url, basePath, trackId);
 
   const html = renderOpenGraphHtml({
     siteName,
@@ -322,6 +371,7 @@ export async function handleShareRequest(request, env = {}) {
     ogImage,
     ogUrl: canonicalShareUrl,
     targetAppUrl,
+    githubPagesBaseUrl,
     track,
   });
 
@@ -329,7 +379,7 @@ export async function handleShareRequest(request, env = {}) {
     status: 200,
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': 'public, max-age=120',
+      'Cache-Control': 'public, max-age=20, s-maxage=20',
       Vary: 'User-Agent',
     },
   });

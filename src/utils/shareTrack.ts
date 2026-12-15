@@ -52,18 +52,44 @@ export function buildTrackDirectAppUrl(trackId: string): string {
   return url.toString();
 }
 
-export function buildTrackShareUrl(trackId: string): string {
+function normalizeShareVersion(updatedAt?: number | string | null): string | null {
+  if (typeof updatedAt === 'number') {
+    if (Number.isFinite(updatedAt) && updatedAt > 0) {
+      return String(Math.floor(updatedAt));
+    }
+    return null;
+  }
+  if (typeof updatedAt === 'string') {
+    const trimmed = updatedAt.trim();
+    if (/^[0-9]{1,20}$/.test(trimmed) && Number(trimmed) > 0) {
+      return trimmed;
+    }
+  }
+  return null;
+}
+
+export function buildTrackShareUrl(
+  trackId: string,
+  updatedAt?: number | string | null,
+): string {
   const workerBase = getShareWorkerBaseUrl();
   const base = workerBase || OFFICIAL_PUBLIC_APP_URL;
+  const versionParam = normalizeShareVersion(updatedAt);
   try {
     const url = new URL(base);
     url.searchParams.delete('track');
     url.searchParams.set('lagu', trackId);
+    if (versionParam) {
+      url.searchParams.set('v', versionParam);
+    } else {
+      url.searchParams.delete('v');
+    }
     url.hash = '';
     return url.toString();
   } catch {
     const normalized = base.endsWith('/') ? base : `${base}/`;
-    return `${normalized}?lagu=${encodeURIComponent(trackId)}`;
+    const vSuffix = versionParam ? `&v=${encodeURIComponent(versionParam)}` : '';
+    return `${normalized}?lagu=${encodeURIComponent(trackId)}${vSuffix}`;
   }
 }
 
@@ -87,11 +113,20 @@ export function clearSharedTrackQueryParam(): void {
   if (typeof window === 'undefined') return;
   try {
     const url = new URL(window.location.href);
-    if (!url.searchParams.has('lagu') && !url.searchParams.has('track')) {
+    if (
+      !url.searchParams.has('lagu') &&
+      !url.searchParams.has('track') &&
+      !url.searchParams.has('v') &&
+      !url.searchParams.has('cb') &&
+      !url.searchParams.has('t')
+    ) {
       return;
     }
     url.searchParams.delete('lagu');
     url.searchParams.delete('track');
+    url.searchParams.delete('v');
+    url.searchParams.delete('cb');
+    url.searchParams.delete('t');
     window.history.replaceState({}, '', url.toString());
   } catch {
     // Ignore history restrictions
@@ -138,7 +173,7 @@ export function updateDocumentTrackMeta(track: Track | null, siteName?: string):
   const ogTitle = `${track.title} — ${track.artist}`;
   const description = `Dengarkan lagu ini di ${brand} · ${track.title} oleh ${track.artist}`;
   const coverUrl = resolveAbsoluteTrackCoverUrl(track.cover);
-  const shareUrl = buildTrackShareUrl(track.id);
+  const shareUrl = buildTrackShareUrl(track.id, track.updatedAt);
 
   document.title = pageTitle;
   setMetaContent('name', 'description', description);
@@ -341,7 +376,7 @@ export async function shareTrackNatively(
   if (!supportsNativeWebShare()) {
     return 'unsupported';
   }
-  const url = buildTrackShareUrl(track.id);
+  const url = buildTrackShareUrl(track.id, track.updatedAt);
   const text = buildTrackShareMessage(track, siteName);
   const title = `${track.title} — ${track.artist}`;
 

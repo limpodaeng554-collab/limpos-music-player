@@ -36,7 +36,7 @@ export const ShareTrackModal: React.FC<ShareTrackModalProps> = ({track, onClose}
   const workerConfigured = isShareWorkerConfigured();
 
   const shareUrl = useMemo(
-    () => (track ? buildTrackShareUrl(track.id) : ''),
+    () => (track ? buildTrackShareUrl(track.id, track.updatedAt) : ''),
     [track],
   );
   const shareText = useMemo(

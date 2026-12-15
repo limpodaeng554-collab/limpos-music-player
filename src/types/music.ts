@@ -13,6 +13,7 @@ export interface Track {
   featured?: boolean;
   license?: string;
   playCount?: number;
+  updatedAt?: number;
 }
 
 export interface RecommendedPlaylist {

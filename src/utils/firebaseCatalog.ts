@@ -68,6 +68,36 @@ export interface FirestoreCatalogResult {
   createdAtMap: Record<string, number>;
 }
 
+function extractTimestampMillis(value: unknown): number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+    return Math.floor(value);
+  }
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = Date.parse(value);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      return Math.floor(parsed);
+    }
+    return undefined;
+  }
+  if (value && typeof value === 'object') {
+    const maybeTs = value as {toMillis?: () => number; seconds?: number; nanoseconds?: number};
+    if (typeof maybeTs.toMillis === 'function') {
+      const ms = maybeTs.toMillis();
+      if (Number.isFinite(ms) && ms > 0) {
+        return Math.floor(ms);
+      }
+    }
+    if (typeof maybeTs.seconds === 'number' && Number.isFinite(maybeTs.seconds)) {
+      const nanos = typeof maybeTs.nanoseconds === 'number' ? maybeTs.nanoseconds : 0;
+      const ms = maybeTs.seconds * 1000 + Math.floor(nanos / 1_000_000);
+      if (ms > 0) {
+        return Math.floor(ms);
+      }
+    }
+  }
+  return undefined;
+}
+
 function parseCatalogQuerySnapshot(
   snap: QuerySnapshot<DocumentData>,
 ): FirestoreCatalogResult {
@@ -81,10 +111,8 @@ function parseCatalogQuerySnapshot(
       typeof d.audioUrl === 'string' &&
       typeof d.cover === 'string'
     ) {
-      const createdMs =
-        d.createdAt && typeof d.createdAt.toMillis === 'function'
-          ? d.createdAt.toMillis()
-          : 0;
+      const createdMs = extractTimestampMillis(d.createdAt) ?? 0;
+      const updatedMs = extractTimestampMillis(d.updatedAt);
       items.push({
         createdMs,
         track: {
@@ -111,6 +139,7 @@ function parseCatalogQuerySnapshot(
             typeof d.playCount === 'number' && Number.isFinite(d.playCount) && d.playCount >= 0
               ? Math.floor(d.playCount)
               : 0,
+          updatedAt: updatedMs,
         },
       });
     }
@@ -187,6 +216,7 @@ export async function fetchFirestoreTrackById(trackId: string): Promise<Track | 
         typeof d.playCount === 'number' && Number.isFinite(d.playCount) && d.playCount >= 0
           ? Math.floor(d.playCount)
           : 0,
+      updatedAt: extractTimestampMillis(d.updatedAt),
     };
   } catch (error) {
     logFirestoreError(error, OperationType.GET, path);
