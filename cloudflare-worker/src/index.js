@@ -125,18 +125,27 @@ function optimizeOgCoverUrl(rawCover, githubPagesBaseUrl) {
           !/^v\d+$/.test(firstSegment) &&
           /(^|,)(?:f|q|w|h|c|dpr|fl|e|g|ar)_/.test(firstSegment);
 
+        const targetTransform = 'f_jpg,q_85,w_1024,h_1024,c_fill,g_auto';
+
         if (isTransformSegment) {
-          if (/(?:^|,)f_jpg(?:,|$)/.test(firstSegment)) {
+          if (
+            /(?:^|,)f_jpg(?:,|$)/.test(firstSegment) &&
+            /(?:^|,)w_1024(?:,|$)/.test(firstSegment) &&
+            /(?:^|,)h_1024(?:,|$)/.test(firstSegment)
+          ) {
             return safeHttps;
           }
-          const updatedSegment = /(?:^|,)f_[a-z0-9]+(?:,|$)/.test(firstSegment)
-            ? firstSegment.replace(/(^|,)f_[a-z0-9]+(?=,|$)/g, '$1f_jpg')
-            : `f_jpg,q_auto:good,w_1024,h_1024,c_limit/${firstSegment}`;
+          const cleaned = firstSegment
+            .split(',')
+            .filter((part) => part && !/^(?:f|q)_/.test(part))
+            .join(',');
           const tail = rest.slice(slashIdx + 1);
-          return `${prefix}${updatedSegment}/${tail}`;
+          return cleaned
+            ? `${prefix}${cleaned}/${targetTransform}/${tail}`
+            : `${prefix}${targetTransform}/${tail}`;
         }
 
-        return `${prefix}f_jpg,q_auto:good,w_1024,h_1024,c_limit/${rest}`;
+        return `${prefix}${targetTransform}/${rest}`;
       }
     }
     return safeHttps;
@@ -259,7 +268,14 @@ const KNOWN_SQUARE_1024_COVERS = [
 ];
 
 function inferKnownImageDimensions(imageUrl) {
-  const lower = String(imageUrl || '').toLowerCase().split(/[?#]/)[0];
+  const raw = String(imageUrl || '').toLowerCase();
+  const lower = raw.split(/[?#]/)[0];
+  if (
+    raw.includes('res.cloudinary.com/') &&
+    raw.includes('w_1024,h_1024,c_fill')
+  ) {
+    return {width: '1024', height: '1024'};
+  }
   if (lower.endsWith('/pwa-512x512.png')) {
     return {width: '512', height: '512'};
   }
@@ -269,7 +285,7 @@ function inferKnownImageDimensions(imageUrl) {
   if (KNOWN_SQUARE_1024_COVERS.some((suffix) => lower.endsWith(suffix))) {
     return {width: '1024', height: '1024'};
   }
-  // Do not declare width/height when actual uploaded Cloudinary/external image dimensions cannot be guaranteed
+  // Do not declare width/height when actual dimensions cannot be guaranteed
   return null;
 }
 
@@ -358,6 +374,15 @@ export async function handleShareRequest(request, env = {}) {
 
   const githubPagesBaseUrl = normalizeBaseUrl(env.GITHUB_PAGES_URL);
 
+  if (url.pathname === '/robots.txt') {
+    return new Response('User-agent: *\nAllow: /\n', {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Cache-Control': 'public, max-age=3600',
+      },
+    });
+  }
   if (url.pathname === '/favicon.ico') {
     return Response.redirect(`${githubPagesBaseUrl}pwa-192x192.png`, 302);
   }
