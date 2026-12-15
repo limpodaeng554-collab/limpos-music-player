@@ -12,6 +12,7 @@ export interface Track {
   year?: number;
   featured?: boolean;
   license?: string;
+  playCount?: number;
 }
 
 export interface RecommendedPlaylist {

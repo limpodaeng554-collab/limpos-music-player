@@ -80,6 +80,10 @@
           "minLength": 1,
           "maxLength": 200
         },
+        "playCount": {
+          "type": "number",
+          "description": "Jumlah pemutaran lagu secara kumulatif oleh pendengar."
+        },
         "visibility": {
           "type": "string",
           "description": "Status visibilitas katalog.",

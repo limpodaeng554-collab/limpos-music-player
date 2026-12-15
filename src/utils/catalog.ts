@@ -35,6 +35,14 @@ export function formatDuration(seconds: number): string {
   return `${mins}:${secs.toString().padStart(2, '0')}`;
 }
 
+export function formatPlayCount(count?: number): string {
+  const safe =
+    typeof count === 'number' && Number.isFinite(count) && count >= 0
+      ? Math.floor(count)
+      : 0;
+  return `${safe.toLocaleString('id-ID')}x diputar`;
+}
+
 export function validateCatalog(raw: unknown): {
   catalog: MusicCatalog;
   warnings: string[];

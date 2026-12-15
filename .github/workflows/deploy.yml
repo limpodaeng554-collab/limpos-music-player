@@ -43,6 +43,7 @@ jobs:
           VITE_BASE_PATH: /${{ github.event.repository.name }}/
           VITE_CLOUDINARY_CLOUD_NAME: ${{ vars.VITE_CLOUDINARY_CLOUD_NAME }}
           VITE_CLOUDINARY_UPLOAD_PRESET: ${{ vars.VITE_CLOUDINARY_UPLOAD_PRESET }}
+          VITE_SHARE_WORKER_URL: ${{ vars.VITE_SHARE_WORKER_URL || 'https://limpos-music-share.limpodaeng554.workers.dev' }}
         run: bun run build
 
       - name: Unggah artefak GitHub Pages

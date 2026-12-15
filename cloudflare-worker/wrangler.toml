@@ -1,0 +1,11 @@
+name = "limpos-music-share"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+workers_dev = true
+
+[vars]
+GITHUB_PAGES_URL = "https://limpodaeng554-collab.github.io/limpos-music-player/"
+FIREBASE_PROJECT_ID = "gen-lang-client-0864172414"
+FIRESTORE_DATABASE_ID = "ai-studio-limposmusicplaye-e1f21a74-b2e5-4d45-a10e-9ccafdaa25c9"
+SITE_NAME = "LIMPO'S MUSIC PLAYER"
+DEFAULT_DESCRIPTION = "Dengarkan lagu ini di LIMPO'S MUSIC PLAYER"

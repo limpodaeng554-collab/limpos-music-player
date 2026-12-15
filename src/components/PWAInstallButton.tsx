@@ -26,9 +26,9 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({variant = 'he
       <button
         type="button"
         onClick={() => void install()}
-        className="inline-flex items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-violet-600 to-blue-600 px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 whitespace-nowrap shrink-0 cursor-pointer"
+        className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 px-3.5 py-1.5 min-h-[36px] text-xs font-medium text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
       >
-        <Download size={15} />
+        <Download size={14} />
         <span>Pasang Aplikasi</span>
       </button>
     );
@@ -40,9 +40,9 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({variant = 'he
         <button
           type="button"
           onClick={() => setShowIOSGuide(true)}
-          className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/15 bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-zinc-200 hover:bg-white/[0.08] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.03] px-3 py-1.5 min-h-[36px] text-xs font-medium text-zinc-300 hover:bg-white/[0.08] hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
-          <Download size={14} />
+          <Download size={13} />
           <span>Pasang di iOS</span>
         </button>
 

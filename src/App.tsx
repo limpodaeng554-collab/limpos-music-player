@@ -24,6 +24,7 @@ import {BrandLogo} from './components/BrandLogo';
 import {OfflineIndicator} from './components/OfflineIndicator';
 import {PlayerBar} from './components/PlayerBar';
 import {PWAInstallButton} from './components/PWAInstallButton';
+import {PWAUpdateButton} from './components/PWAUpdateButton';
 import {QueueDrawer} from './components/QueueDrawer';
 import {ShareTrackModal} from './components/ShareTrackModal';
 import {AdminAuthProvider, useAdminAuth} from './context/AdminAuthContext';
@@ -34,7 +35,12 @@ import {
   syncAudioPlaybackState,
   usePWAUpdate,
 } from './utils/pwaUpdater';
-import {clearSharedTrackQueryParam, getSharedTrackIdFromUrl} from './utils/shareTrack';
+import {fetchFirestoreTrackById} from './utils/firebaseCatalog';
+import {
+  clearSharedTrackQueryParam,
+  getSharedTrackIdFromUrl,
+  updateDocumentTrackMeta,
+} from './utils/shareTrack';
 import {AdminGuidePage} from './pages/AdminGuidePage';
 import {AlbumPage} from './pages/AlbumPage';
 import {ArtisPage} from './pages/ArtisPage';
@@ -86,6 +92,7 @@ const AppShell: React.FC<{
     catalogError,
     tracks,
     trackMap,
+    siteBranding,
     reloadCatalog,
     toast,
     showToast,
@@ -112,22 +119,41 @@ const AppShell: React.FC<{
       handledShareParamRef.current = true;
       return;
     }
-    if (tracks.length === 0) {
-      handledShareParamRef.current = true;
-      clearSharedTrackQueryParam();
-      return;
-    }
+
     handledShareParamRef.current = true;
-    const found = trackMap.get(sharedId);
-    if (found) {
-      cueTrack(found, tracks);
-      setIncomingSharedTrack(found);
-      showToast(`Lagu yang dibagikan siap diputar: ${found.title}`);
-    } else {
-      showToast('Lagu dari tautan bagikan tidak ditemukan di katalog.');
+    let cancelled = false;
+
+    const resolveSharedTrack = async () => {
+      const fromCatalog = trackMap.get(sharedId);
+      const found = fromCatalog || (await fetchFirestoreTrackById(sharedId));
+      if (cancelled) return;
+
+      if (found) {
+        const queueTracks = fromCatalog
+          ? tracks
+          : [found, ...tracks.filter((t) => t.id !== found.id)];
+        cueTrack(found, queueTracks);
+        setIncomingSharedTrack(found);
+        updateDocumentTrackMeta(found, siteBranding.siteName);
+        showToast(`Lagu yang dibagikan siap diputar: ${found.title}`);
+      } else {
+        showToast('Lagu dari tautan bagikan tidak ditemukan di katalog.');
+      }
+      clearSharedTrackQueryParam();
+    };
+
+    void resolveSharedTrack();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [catalogLoading, tracks, trackMap, siteBranding.siteName, cueTrack, showToast]);
+
+  useEffect(() => {
+    if (shareTargetTrack) {
+      updateDocumentTrackMeta(shareTargetTrack, siteBranding.siteName);
     }
-    clearSharedTrackQueryParam();
-  }, [catalogLoading, tracks, trackMap, cueTrack, showToast]);
+  }, [shareTargetTrack, siteBranding.siteName]);
 
   const navigateTo = useCallback(
     (page: PageId) => {
@@ -182,8 +208,8 @@ const AppShell: React.FC<{
   };
 
   const renderNavSection = (title: string, items: NavItem[]) => (
-    <div className="space-y-1">
-      <p className="px-3 text-[11px] font-medium text-zinc-500">{title}</p>
+    <div className="space-y-0.5">
+      <p className="px-3 pb-1 text-[11px] font-medium text-zinc-500">{title}</p>
       {items.map((item) => {
         const active = nav.page === item.id;
         return (
@@ -191,10 +217,10 @@ const AppShell: React.FC<{
             key={item.id}
             type="button"
             onClick={() => navigateTo(item.id)}
-            className={`w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors whitespace-nowrap cursor-pointer ${
+            className={`w-full flex items-center gap-3 rounded-lg px-3 py-2 text-[13.5px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
               active
-                ? 'bg-gradient-to-r from-violet-600/20 to-blue-600/15 text-white border border-violet-500/30'
-                : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100 border border-transparent'
+                ? 'bg-white/[0.08] text-white'
+                : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200'
             }`}
           >
             <span className={active ? 'text-violet-400' : 'text-zinc-500'}>{item.icon}</span>
@@ -340,8 +366,8 @@ const AppShell: React.FC<{
   return (
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex w-[256px] shrink-0 flex-col border-r border-[var(--border-hairline)] bg-[#0B0B0F] sticky top-0 h-screen pb-24">
-        <div className="px-5 py-5 border-b border-[var(--border-hairline)]">
+      <aside className="hidden lg:flex w-[232px] shrink-0 flex-col border-r border-[var(--border-hairline)] bg-[var(--bg-canvas)] sticky top-0 h-screen pb-24">
+        <div className="px-5 h-16 flex items-center border-b border-[var(--border-hairline)]">
           <button
             type="button"
             onClick={() => navigateTo('beranda')}
@@ -369,8 +395,8 @@ const AppShell: React.FC<{
           aria-modal="true"
           aria-label="Menu Navigasi"
         >
-          <div className="flex h-full w-72 flex-col border-r border-white/10 bg-[#0B0B0F] p-4">
-            <div className="flex items-center justify-between pb-4 border-b border-white/[0.08]">
+          <div className="flex h-full w-72 flex-col border-r border-white/[0.08] bg-[var(--bg-canvas)] p-4">
+            <div className="flex items-center justify-between pb-4 border-b border-white/[0.06]">
               <BrandLogo compact />
               <button
                 type="button"
@@ -401,8 +427,8 @@ const AppShell: React.FC<{
         <OfflineIndicator />
 
         {/* Sticky Top Header */}
-        <header className="sticky top-0 z-20 flex items-center justify-between gap-4 border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)]/90 backdrop-blur-md px-4 sm:px-6 lg:px-8 h-13 lg:h-16">
-          <div className="flex items-center gap-3 lg:hidden min-w-0">
+        <header className="sticky top-0 z-20 flex items-center justify-between gap-4 border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)]/90 backdrop-blur-md px-4 sm:px-6 lg:px-8 h-14 lg:h-16">
+          <div className="flex items-center gap-2.5 lg:hidden min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
@@ -420,28 +446,28 @@ const AppShell: React.FC<{
             </button>
           </div>
 
-          <div className="hidden lg:block relative w-full max-w-md">
+          <div className="hidden lg:block relative w-full max-w-sm">
             <Search
-              size={16}
-              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400"
+              size={15}
+              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500"
             />
             <input
               ref={searchInputRef}
               type="search"
               value={searchQuery}
               onChange={(e) => handleSearchInput(e.target.value)}
-              placeholder="Cari lagu, artis, album, atau genre... (/)"
+              placeholder="Cari lagu, artis, album... (/)"
               aria-label="Pencarian musik"
-              className="w-full rounded-xl border border-white/10 bg-[var(--bg-surface)] py-2 pl-10 pr-4 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-violet-500 focus:outline-none"
+              className="w-full rounded-lg border border-white/[0.08] bg-white/[0.03] py-2 pl-9 pr-4 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-violet-500/60 focus:bg-white/[0.05] focus:outline-none transition-colors"
             />
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             {(isFirebaseAdmin || adminSession) && (
               <button
                 type="button"
                 onClick={() => navigateTo('admin')}
-                className="hidden sm:inline-flex items-center gap-2 rounded-lg border border-violet-500/35 bg-violet-600/10 px-3 py-1.5 text-xs font-medium text-violet-200 hover:bg-violet-600/20 whitespace-nowrap shrink-0 cursor-pointer max-w-[220px] truncate"
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-violet-300 hover:bg-white/[0.05] whitespace-nowrap shrink-0 cursor-pointer max-w-[200px] truncate"
               >
                 <span className="truncate">
                   Admin: {isFirebaseAdmin ? firebaseUser?.email : `@${adminSession?.userLogin}`}
@@ -454,14 +480,15 @@ const AppShell: React.FC<{
               className="lg:hidden min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-zinc-300 hover:bg-white/5 cursor-pointer"
               aria-label="Cari musik"
             >
-              <Search size={19} />
+              <Search size={18} />
             </button>
+            <PWAUpdateButton variant="header" />
             <PWAInstallButton variant="header" />
           </div>
         </header>
 
         {/* Page Content */}
-        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 lg:py-8 pb-36 lg:pb-28 max-w-7xl w-full mx-auto">
+        <main className="flex-1 px-4 sm:px-6 lg:px-10 py-6 lg:py-8 pb-36 lg:pb-28 max-w-6xl w-full mx-auto">
           {(pwaUpdate.needRefresh || pwaUpdate.pendingReload) && (
             <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-emerald-500/35 bg-emerald-950/25 px-4 py-3.5">
               <div className="min-w-0">

@@ -7,6 +7,7 @@ import {
   DocumentData,
   getDoc,
   getDocs,
+  increment,
   limit,
   onSnapshot,
   query,
@@ -106,6 +107,10 @@ function parseCatalogQuerySnapshot(
           year: typeof d.year === 'number' ? d.year : undefined,
           featured: Boolean(d.featured),
           license: typeof d.license === 'string' ? d.license : undefined,
+          playCount:
+            typeof d.playCount === 'number' && Number.isFinite(d.playCount) && d.playCount >= 0
+              ? Math.floor(d.playCount)
+              : 0,
         },
       });
     }
@@ -134,6 +139,58 @@ export async function fetchFirestoreTracks(): Promise<FirestoreCatalogResult> {
     return parseCatalogQuerySnapshot(snap);
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, CATALOG_COLLECTION);
+  }
+}
+
+export async function fetchFirestoreTrackById(trackId: string): Promise<Track | null> {
+  const cleanId = trackId.trim();
+  if (!isValidFirestoreTrackId(cleanId)) {
+    return null;
+  }
+  const path = `${CATALOG_COLLECTION}/${cleanId}`;
+  try {
+    const snap = await getDoc(doc(db, CATALOG_COLLECTION, cleanId));
+    if (!snap.exists()) {
+      return null;
+    }
+    const d = snap.data();
+    if (
+      d.visibility !== 'public' ||
+      typeof d.id !== 'string' ||
+      typeof d.title !== 'string' ||
+      typeof d.audioUrl !== 'string' ||
+      typeof d.cover !== 'string'
+    ) {
+      return null;
+    }
+    return {
+      id: d.id,
+      title: d.title,
+      artist: typeof d.artist === 'string' ? d.artist : 'Artis Tidak Diketahui',
+      album: typeof d.album === 'string' ? d.album : 'Single',
+      genre: typeof d.genre === 'string' ? d.genre : 'Lainnya',
+      duration: typeof d.duration === 'number' && d.duration > 0 ? d.duration : 180,
+      cover: d.cover,
+      audioUrl: d.audioUrl,
+      audioPublicId:
+        typeof d.audioPublicId === 'string' && d.audioPublicId.trim()
+          ? d.audioPublicId.trim()
+          : undefined,
+      coverPublicId:
+        typeof d.coverPublicId === 'string' && d.coverPublicId.trim()
+          ? d.coverPublicId.trim()
+          : undefined,
+      year: typeof d.year === 'number' ? d.year : undefined,
+      featured: Boolean(d.featured),
+      license: typeof d.license === 'string' ? d.license : undefined,
+      playCount:
+        typeof d.playCount === 'number' && Number.isFinite(d.playCount) && d.playCount >= 0
+          ? Math.floor(d.playCount)
+          : 0,
+    };
+  } catch (error) {
+    logFirestoreError(error, OperationType.GET, path);
+    return null;
   }
 }
 
@@ -263,6 +320,7 @@ export async function saveTrackToFirestore(
       cover: cleanCover,
       audioUrl: cleanAudio,
       featured: Boolean(track.featured),
+      playCount: 0,
       visibility: 'public',
       createdByUid: currentUser.uid,
       createdAt: serverTimestamp(),
@@ -287,6 +345,21 @@ export async function saveTrackToFirestore(
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, docPath);
     }
+  }
+}
+
+export async function incrementFirestoreTrackPlayCount(trackId: string): Promise<void> {
+  const cleanId = trackId.trim();
+  if (!isValidFirestoreTrackId(cleanId)) {
+    return;
+  }
+  const docPath = `${CATALOG_COLLECTION}/${cleanId}`;
+  try {
+    await updateDoc(doc(db, CATALOG_COLLECTION, cleanId), {
+      playCount: increment(1),
+    });
+  } catch (error) {
+    logFirestoreError(error, OperationType.UPDATE, docPath);
   }
 }
 

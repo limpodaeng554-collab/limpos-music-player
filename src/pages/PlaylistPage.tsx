@@ -97,7 +97,7 @@ export const PlaylistPage: React.FC<PlaylistPageProps> = ({
           <span>Kembali ke Daftar Playlist</span>
         </button>
 
-        <div className="flex flex-col sm:flex-row items-start sm:items-end justify-between gap-6 rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] p-6">
+        <div className="flex flex-col sm:flex-row items-start sm:items-end justify-between gap-6 pb-6 border-b border-white/[0.07]">
           <div className="flex items-center gap-5 min-w-0">
             <ArtworkImage
               src={coverSrc}
@@ -163,7 +163,7 @@ export const PlaylistPage: React.FC<PlaylistPageProps> = ({
                   type="button"
                   disabled={resolvedTracks.length === 0}
                   onClick={() => playTrack(resolvedTracks[0], resolvedTracks)}
-                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-blue-600 px-4 py-2.5 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-40 cursor-pointer"
+                  className="inline-flex items-center gap-2 rounded-lg bg-violet-600 hover:bg-violet-500 px-4 py-2 text-xs font-medium text-white disabled:opacity-40 transition-colors cursor-pointer"
                 >
                   <Play size={14} fill="currentColor" />
                   <span>Putar Playlist</span>
@@ -175,7 +175,7 @@ export const PlaylistPage: React.FC<PlaylistPageProps> = ({
                     const shuffled = [...resolvedTracks].sort(() => Math.random() - 0.5);
                     playTrack(shuffled[0], shuffled);
                   }}
-                  className="inline-flex items-center gap-2 rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 text-xs font-medium text-zinc-200 hover:bg-white/[0.08] disabled:opacity-40 cursor-pointer"
+                  className="inline-flex items-center gap-2 rounded-lg border border-white/[0.1] bg-white/[0.03] px-3.5 py-2 text-xs font-medium text-zinc-200 hover:bg-white/[0.07] disabled:opacity-40 transition-colors cursor-pointer"
                 >
                   <Shuffle size={14} />
                   <span>Acak</span>
@@ -183,7 +183,7 @@ export const PlaylistPage: React.FC<PlaylistPageProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowAddSongs((prev) => !prev)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-violet-500/35 bg-violet-500/10 px-3.5 py-2.5 text-xs font-medium text-violet-300 hover:bg-violet-500/20 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.03] px-3.5 py-2 text-xs font-medium text-zinc-200 hover:bg-white/[0.07] transition-colors cursor-pointer"
                 >
                   <Plus size={14} />
                   <span>{showAddSongs ? 'Tutup Pemilih Lagu' : 'Tambah Lagu'}</span>
@@ -270,7 +270,7 @@ export const PlaylistPage: React.FC<PlaylistPageProps> = ({
 
         {/* Playlist Tracks */}
         {resolvedTracks.length === 0 ? (
-          <div className="rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] px-6 py-12 text-center">
+          <div className="py-12 text-center">
             <p className="text-sm font-medium text-zinc-200">Playlist ini masih kosong</p>
             <p className="mt-1 text-xs text-zinc-400">
               Klik tombol &ldquo;Tambah Lagu&rdquo; di atas atau gunakan tombol simpan pada daftar
@@ -278,7 +278,7 @@ export const PlaylistPage: React.FC<PlaylistPageProps> = ({
             </p>
           </div>
         ) : (
-          <div className="rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] p-2 sm:p-3 space-y-0.5">
+          <div className="divide-y divide-white/[0.05]">
             {resolvedTracks.map((track, idx) => (
               <TrackRow
                 key={`${track.id}-${idx}`}
@@ -342,7 +342,7 @@ export const PlaylistPage: React.FC<PlaylistPageProps> = ({
       {/* Create Playlist Form */}
       <form
         onSubmit={(e) => void handleCreate(e)}
-        className="flex flex-col sm:flex-row gap-3 max-w-xl rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] p-4"
+        className="flex flex-col sm:flex-row gap-2.5 max-w-xl"
       >
         <input
           type="text"
@@ -350,12 +350,12 @@ export const PlaylistPage: React.FC<PlaylistPageProps> = ({
           onChange={(e) => setNewName(e.target.value)}
           placeholder="Tulis nama playlist baru (mis. Fokus Pagi)..."
           maxLength={60}
-          className="flex-1 rounded-xl border border-white/10 bg-[#09090B] px-3.5 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-violet-500 focus:outline-none"
+          className="flex-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-3.5 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-violet-500/60 focus:outline-none"
         />
         <button
           type="submit"
           disabled={!newName.trim()}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:opacity-95 disabled:opacity-40 whitespace-nowrap shrink-0 cursor-pointer"
+          className="inline-flex items-center justify-center gap-2 rounded-lg bg-violet-600 hover:bg-violet-500 px-5 py-2.5 text-sm font-medium text-white disabled:opacity-40 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
         >
           <Plus size={16} />
           <span>Buat Playlist</span>
@@ -369,15 +369,15 @@ export const PlaylistPage: React.FC<PlaylistPageProps> = ({
         </h2>
 
         {playlists.length === 0 ? (
-          <div className="rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] px-6 py-12 text-center">
-            <ListMusic size={32} className="mx-auto text-zinc-500 mb-3" />
+          <div className="border-t border-white/[0.07] py-12 text-center">
+            <ListMusic size={28} className="mx-auto text-zinc-500 mb-3" />
             <p className="text-sm font-medium text-zinc-200">Belum ada playlist pribadi</p>
             <p className="mt-1 text-xs text-zinc-400">
               Buat playlist baru melalui kolom di atas atau salin rekomendasi kurasi di bawah ini.
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
             {playlists.map((pl) => {
               const firstTrack = pl.trackIds
                 .map((id) => trackMap.get(id))
@@ -385,7 +385,7 @@ export const PlaylistPage: React.FC<PlaylistPageProps> = ({
               return (
                 <div
                   key={pl.id}
-                  className="flex items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] p-4 hover:border-violet-500/40 transition-colors"
+                  className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-[var(--bg-surface)] p-3.5 hover:border-white/[0.16] transition-colors"
                 >
                   <button
                     type="button"

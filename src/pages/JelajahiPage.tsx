@@ -57,12 +57,12 @@ export const JelajahiPage: React.FC<JelajahiPageProps> = ({
         </p>
       </div>
 
-      {/* Search & Genre Segmented Filter */}
+      {/* Search & Genre Filter */}
       <div className="space-y-4">
         <div className="relative max-w-xl">
           <Search
-            size={17}
-            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400"
+            size={16}
+            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500"
           />
           <input
             type="search"
@@ -70,7 +70,7 @@ export const JelajahiPage: React.FC<JelajahiPageProps> = ({
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Cari judul lagu, nama artis, album, atau genre..."
             aria-label="Cari di katalog musik"
-            className="w-full rounded-xl border border-white/10 bg-[var(--bg-surface)] py-3 pl-10 pr-10 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-violet-500 focus:outline-none"
+            className="w-full rounded-lg border border-white/[0.08] bg-white/[0.03] py-2.5 pl-10 pr-10 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-violet-500/60 focus:bg-white/[0.05] focus:outline-none transition-colors"
           />
           {searchQuery && (
             <button
@@ -84,16 +84,16 @@ export const JelajahiPage: React.FC<JelajahiPageProps> = ({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-white/[0.07] pb-3">
           {genres.map((genre) => (
             <button
               key={genre}
               type="button"
               onClick={() => setActiveGenre(genre)}
-              className={`rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeGenre === genre
-                  ? 'bg-violet-600 text-white'
-                  : 'border border-white/[0.08] bg-[var(--bg-surface)] text-zinc-300 hover:bg-white/[0.06]'
+                  ? 'bg-white/[0.1] text-white'
+                  : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200'
               }`}
             >
               {genre}
@@ -116,7 +116,7 @@ export const JelajahiPage: React.FC<JelajahiPageProps> = ({
             <button
               type="button"
               onClick={() => playTrack(filteredTracks[0], filteredTracks)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-violet-500 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-violet-500 transition-colors cursor-pointer"
             >
               <Play size={13} fill="currentColor" />
               <span>Putar Hasil</span>
@@ -125,7 +125,7 @@ export const JelajahiPage: React.FC<JelajahiPageProps> = ({
         </div>
 
         {filteredTracks.length === 0 ? (
-          <div className="rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] px-6 py-12 text-center">
+          <div className="border-t border-white/[0.07] py-12 text-center">
             <p className="text-sm font-medium text-zinc-200">Tidak ada lagu yang cocok</p>
             <p className="mt-1 text-xs text-zinc-400">
               Coba kata kunci lain atau ubah pilihan filter genre di atas.
@@ -142,7 +142,7 @@ export const JelajahiPage: React.FC<JelajahiPageProps> = ({
             </button>
           </div>
         ) : (
-          <div className="rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] p-2 sm:p-3 space-y-0.5">
+          <div className="divide-y divide-white/[0.05] border-t border-white/[0.07]">
             {filteredTracks.map((track, idx) => (
               <TrackRow
                 key={track.id}
@@ -176,12 +176,12 @@ export const JelajahiPage: React.FC<JelajahiPageProps> = ({
                   key={rec.id}
                   type="button"
                   onClick={() => recTracks.length > 0 && playTrack(recTracks[0], recTracks)}
-                  className="flex items-center gap-3.5 rounded-xl border border-white/[0.08] bg-[var(--bg-surface)] p-3.5 text-left hover:border-blue-500/40 transition-colors cursor-pointer"
+                  className="flex items-center gap-3.5 rounded-xl border border-white/[0.07] bg-[var(--bg-surface)] p-3.5 text-left hover:border-white/[0.16] transition-colors cursor-pointer"
                 >
                   <ArtworkImage
                     src={rec.cover}
                     alt={rec.title}
-                    className="h-14 w-14 shrink-0 rounded-lg"
+                    className="h-13 w-13 shrink-0 rounded-lg"
                     iconSize={20}
                   />
                   <div className="min-w-0">
@@ -200,9 +200,9 @@ export const JelajahiPage: React.FC<JelajahiPageProps> = ({
                   key={g}
                   type="button"
                   onClick={() => onSelectGenre(g)}
-                  className="rounded-lg border border-white/[0.08] bg-white/[0.02] px-3 py-1.5 text-xs text-zinc-300 hover:border-violet-500/40 hover:text-white transition-colors cursor-pointer"
+                  className="rounded-lg border border-white/[0.08] px-3 py-1.5 text-xs text-zinc-300 hover:border-white/20 hover:text-white transition-colors cursor-pointer"
                 >
-                  Buka Halaman Genre: {g}
+                  Halaman Genre: {g}
                 </button>
               ))}
           </div>

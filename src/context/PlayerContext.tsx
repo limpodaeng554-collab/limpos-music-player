@@ -72,6 +72,7 @@ export const PlayerProvider: React.FC<{
   repeatModeRef.current = repeatMode;
   const autoPlayNextRef = useRef(settings.autoPlayNext);
   autoPlayNextRef.current = settings.autoPlayNext;
+  const cuedUnplayedTrackIdRef = useRef<string | null>(null);
 
   const currentTrack =
     currentIndex >= 0 && currentIndex < queue.length ? queue[currentIndex] : null;
@@ -87,6 +88,7 @@ export const PlayerProvider: React.FC<{
       if (!audio) return;
       const track = targetQueue[index];
       if (!track) return;
+      cuedUnplayedTrackIdRef.current = null;
 
       setAudioError(null);
       setCurrentTime(0);
@@ -330,6 +332,7 @@ export const PlayerProvider: React.FC<{
     }
     setQueue(list);
     setCurrentIndex(idx);
+    cuedUnplayedTrackIdRef.current = track.id;
     const audio = audioRef.current;
     if (audio) {
       const resolvedUrl = resolveAssetUrl(track.audioUrl);
@@ -362,13 +365,22 @@ export const PlayerProvider: React.FC<{
 
     if (audio.paused) {
       setAudioError(null);
-      void audio.play().catch(() => {
-        setAudioError(`Tidak dapat melanjutkan pemutaran "${currentTrack.title}".`);
-      });
+      const trackToPlay = currentTrack;
+      void audio
+        .play()
+        .then(() => {
+          if (cuedUnplayedTrackIdRef.current === trackToPlay.id) {
+            cuedUnplayedTrackIdRef.current = null;
+            void recordTrackPlay(trackToPlay.id);
+          }
+        })
+        .catch(() => {
+          setAudioError(`Tidak dapat melanjutkan pemutaran "${trackToPlay.title}".`);
+        });
     } else {
       audio.pause();
     }
-  }, [currentTrack]);
+  }, [currentTrack, recordTrackPlay]);
 
   const seek = useCallback((seconds: number) => {
     const audio = audioRef.current;

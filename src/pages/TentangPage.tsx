@@ -21,8 +21,8 @@ export const TentangPage: React.FC<TentangPageProps> = ({onNavigate}) => {
   ];
 
   return (
-    <div className="space-y-8 max-w-4xl">
-      <div>
+    <div className="space-y-2 max-w-3xl">
+      <div className="pb-6 border-b border-white/[0.07]">
         <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">
           Tentang {siteBranding.siteName}
         </h1>
@@ -31,36 +31,34 @@ export const TentangPage: React.FC<TentangPageProps> = ({onNavigate}) => {
         </p>
       </div>
 
-      <section className="rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] p-6 space-y-4">
-        <h2 className="font-display text-lg font-semibold text-white">
+      <section className="py-6 border-b border-white/[0.07] space-y-5">
+        <h2 className="font-display text-base font-semibold text-white">
           Konsep &amp; Arsitektur Tanpa Biaya (Rp0)
         </h2>
         <p className="text-sm leading-relaxed text-zinc-300">
           LIMPO&apos;S MUSIC PLAYER dirancang sebagai pemutar musik web modern dengan satu
           perpustakaan musik pusat yang dapat diakses seluruh pengunjung secara gratis tanpa biaya
-          server, tanpa langganan, dan tanpa iklan. Seluruh katalog lagu dibaca dari berkas{' '}
-          <code className="text-violet-300">music.json</code>, sedangkan playlist pribadi, lagu
-          favorit, preferensi tema, dan riwayat pemutaran disimpan secara lokal di peramban
-          pengguna menggunakan IndexedDB.
+          langganan dan tanpa iklan. Playlist pribadi, lagu favorit, preferensi tema, dan riwayat
+          pemutaran tersimpan secara lokal di perangkat Anda menggunakan IndexedDB.
         </p>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
-          <div className="rounded-xl border border-white/[0.06] bg-[#09090B] p-4">
-            <ShieldCheck size={18} className="text-violet-400" />
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 pt-2">
+          <div>
+            <ShieldCheck size={17} className="text-violet-400" />
             <p className="mt-2 text-sm font-semibold text-white">Privasi Terjaga</p>
             <p className="mt-1 text-xs text-zinc-400 leading-relaxed">
-              Playlist pribadi tidak dikirim ke server mana pun dan tersimpan aman di perangkat Anda.
+              Playlist pribadi tidak dikirim ke server dan tersimpan aman di perangkat Anda.
             </p>
           </div>
-          <div className="rounded-xl border border-white/[0.06] bg-[#09090B] p-4">
-            <Sparkles size={18} className="text-blue-400" />
-            <p className="mt-2 text-sm font-semibold text-white">Hosting Publik Gratis</p>
+          <div>
+            <Sparkles size={17} className="text-violet-400" />
+            <p className="mt-2 text-sm font-semibold text-white">Dukungan PWA</p>
             <p className="mt-1 text-xs text-zinc-400 leading-relaxed">
-              Dibangun sebagai aplikasi web statis dengan dukungan GitHub Pages dan PWA.
+              Dapat dipasang di ponsel maupun desktop dengan sinkronisasi pembaruan otomatis.
             </p>
           </div>
-          <div className="rounded-xl border border-white/[0.06] bg-[#09090B] p-4">
-            <Keyboard size={18} className="text-violet-300" />
+          <div>
+            <Keyboard size={17} className="text-violet-400" />
             <p className="mt-2 text-sm font-semibold text-white">Kontrol Cepat</p>
             <p className="mt-1 text-xs text-zinc-400 leading-relaxed">
               Mendukung pintasan keyboard desktop serta integrasi kontrol media sistem operasi.
@@ -69,13 +67,13 @@ export const TentangPage: React.FC<TentangPageProps> = ({onNavigate}) => {
         </div>
       </section>
 
-      <section className="rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] p-6">
-        <h2 className="font-display text-lg font-semibold text-white mb-4">Pintasan Keyboard</h2>
+      <section className="py-6 border-b border-white/[0.07]">
+        <h2 className="font-display text-base font-semibold text-white mb-4">Pintasan Keyboard</h2>
         <div className="divide-y divide-white/[0.06]">
           {shortcuts.map((s) => (
             <div key={s.key} className="flex items-center justify-between gap-4 py-2.5 text-sm">
               <span className="text-zinc-300">{s.action}</span>
-              <kbd className="rounded-lg border border-white/15 bg-[#09090B] px-2.5 py-1 font-mono-tabular text-xs text-violet-300 shrink-0">
+              <kbd className="rounded-md border border-white/[0.12] bg-white/[0.03] px-2.5 py-1 font-mono-tabular text-xs text-zinc-200 shrink-0">
                 {s.key}
               </kbd>
             </div>
@@ -83,22 +81,21 @@ export const TentangPage: React.FC<TentangPageProps> = ({onNavigate}) => {
         </div>
       </section>
 
-      <section className="rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <section className="py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="font-display text-base font-semibold text-white">
             Pengelola Katalog &amp; Administrator
           </h2>
           <p className="mt-1 text-xs text-zinc-400">
-            Ingin menambah atau memperbarui daftar lagu di repositori GitHub? Baca dokumentasi
-            resmi pengelolaan katalog.
+            Kelola katalog musik, sampul album, dan identitas aplikasi melalui panel Admin.
           </p>
         </div>
         <button
           type="button"
           onClick={() => onNavigate('admin')}
-          className="rounded-xl border border-violet-500/40 bg-violet-600/15 px-4 py-2.5 text-xs font-semibold text-violet-300 hover:bg-violet-600/25 whitespace-nowrap shrink-0 cursor-pointer"
+          className="rounded-lg border border-white/[0.12] bg-white/[0.04] px-4 py-2 text-xs font-medium text-zinc-200 hover:bg-white/[0.08] whitespace-nowrap shrink-0 cursor-pointer"
         >
-          Buka Panduan Admin
+          Buka Panel Admin
         </button>
       </section>
     </div>

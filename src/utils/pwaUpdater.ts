@@ -50,16 +50,51 @@ export function syncAudioPlaybackState(playing: boolean): void {
   }
 }
 
-async function performSwUpdateCheck(manual: boolean): Promise<void> {
+export interface UpdateCheckResult {
+  updated: boolean;
+  message: string;
+}
+
+function waitForInstallingWorker(
+  worker: ServiceWorker,
+  timeoutMs = 3500,
+): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (worker.state === 'installed') {
+      resolve(true);
+      return;
+    }
+    let settled = false;
+    const finish = (ready: boolean) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      worker.removeEventListener('statechange', handleStateChange);
+      resolve(ready);
+    };
+    const handleStateChange = () => {
+      if (worker.state === 'installed') {
+        finish(true);
+      } else if (worker.state === 'redundant') {
+        finish(false);
+      }
+    };
+    const timer = window.setTimeout(() => finish(false), timeoutMs);
+    worker.addEventListener('statechange', handleStateChange);
+  });
+}
+
+async function performSwUpdateCheck(manual: boolean): Promise<UpdateCheckResult> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    const msg = 'Perangkat sedang offline. Pembaruan akan diperiksa saat kembali online.';
     if (manual) {
       emitState({
         checking: false,
         lastCheckedAt: Date.now(),
-        statusMessage: 'Perangkat sedang offline. Pembaruan akan diperiksa saat kembali online.',
+        statusMessage: msg,
       });
     }
-    return;
+    return {updated: false, message: msg};
   }
 
   if (!swRegistration) {
@@ -77,15 +112,16 @@ async function performSwUpdateCheck(manual: boolean): Promise<void> {
   }
 
   if (!swRegistration) {
+    const msg =
+      'Katalog dan tampilan telah disegarkan. Pembaruan otomatis aktif pada aplikasi PWA terpasang.';
     if (manual) {
       emitState({
         checking: false,
         lastCheckedAt: Date.now(),
-        statusMessage:
-          'Mode sinkronisasi langsung aktif. Pembaruan UI otomatis aktif saat diakses melalui PWA produksi.',
+        statusMessage: msg,
       });
     }
-    return;
+    return {updated: false, message: msg};
   }
 
   if (manual) {
@@ -95,45 +131,57 @@ async function performSwUpdateCheck(manual: boolean): Promise<void> {
   try {
     await swRegistration.update();
 
-    if (swRegistration.waiting) {
-      emitState({
-        needRefresh: true,
-        checking: false,
-        lastCheckedAt: Date.now(),
-        statusMessage: 'Pembaruan aplikasi siap diterapkan.',
-      });
-      if (!isAudioPlaying && updateSWFn) {
-        await updateSWFn(true);
-      }
-      return;
-    }
-
     if (swRegistration.installing) {
       emitState({
         checking: true,
         lastCheckedAt: Date.now(),
-        statusMessage: 'Mengunduh pembaruan aplikasi di latar belakang...',
+        statusMessage: 'Mengunduh pembaruan aplikasi...',
       });
-      return;
+      if (manual) {
+        await waitForInstallingWorker(swRegistration.installing);
+      } else {
+        return {updated: false, message: 'Mengunduh pembaruan aplikasi di latar belakang...'};
+      }
     }
 
+    if (swRegistration.waiting) {
+      const msg = 'Pembaruan aplikasi ditemukan dan sedang diterapkan...';
+      emitState({
+        needRefresh: true,
+        checking: false,
+        lastCheckedAt: Date.now(),
+        statusMessage: msg,
+      });
+      if (manual || !isAudioPlaying) {
+        if (updateSWFn) {
+          await updateSWFn(true);
+        }
+        window.setTimeout(() => triggerSafeReload(), 600);
+      }
+      return {updated: true, message: msg};
+    }
+
+    const msg = 'Aplikasi dan katalog sudah menggunakan versi terbaru.';
     if (manual) {
       emitState({
         checking: false,
         lastCheckedAt: Date.now(),
-        statusMessage: 'Aplikasi sudah menggunakan versi terbaru.',
+        statusMessage: msg,
       });
     } else {
       emitState({lastCheckedAt: Date.now()});
     }
+    return {updated: false, message: msg};
   } catch {
+    const msg = 'Tidak dapat menghubungi server pembaruan saat ini.';
     if (manual) {
       emitState({
         checking: false,
         lastCheckedAt: Date.now(),
-        statusMessage: 'Tidak dapat menghubungi server pembaruan saat ini.',
+        statusMessage: msg,
       });
     }
+    return {updated: false, message: msg};
   }
 }
 
@@ -237,8 +285,8 @@ export function initPWAUpdater(): void {
   window.setInterval(scheduleAutoCheck, 10 * 60 * 1000);
 }
 
-export async function checkForAppUpdate(): Promise<void> {
-  await performSwUpdateCheck(true);
+export async function checkForAppUpdate(): Promise<UpdateCheckResult> {
+  return performSwUpdateCheck(true);
 }
 
 export async function applyAppUpdate(): Promise<void> {
@@ -251,6 +299,10 @@ export async function applyAppUpdate(): Promise<void> {
       // fall through to direct reload
     }
   }
+  triggerSafeReload();
+}
+
+export function forceReloadApp(): void {
   triggerSafeReload();
 }
 

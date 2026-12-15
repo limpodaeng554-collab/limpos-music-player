@@ -22,6 +22,7 @@ import {getStorageUsage, requestPersistentStorage} from '../utils/indexedDb';
 import {
   applyAppUpdate,
   checkForAppUpdate,
+  forceReloadApp,
   usePWAUpdate,
 } from '../utils/pwaUpdater';
 import {PWAInstallButton} from '../components/PWAInstallButton';
@@ -42,6 +43,7 @@ export const PengaturanPage: React.FC<PengaturanPageProps> = ({onOpenBrandingSet
     importBackupJson,
     resetLocalStorage,
     clearHistoryList,
+    reloadCatalog,
     showToast,
   } = useLibrary();
   const {isFirebaseAdmin} = useAdminAuth();
@@ -137,23 +139,23 @@ export const PengaturanPage: React.FC<PengaturanPageProps> = ({onOpenBrandingSet
       : 0;
 
   return (
-    <div className="space-y-8 max-w-4xl">
-      <div>
+    <div className="space-y-2 max-w-3xl">
+      <div className="pb-6 border-b border-white/[0.07]">
         <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">Pengaturan</h1>
         <p className="mt-1 text-sm text-zinc-400">
-          Sesuaikan tampilan tema, banner, ikon, perilaku pemutar audio, instalasi PWA, dan
-          penyimpanan lokal perangkat Anda.
+          Sesuaikan tampilan tema, banner, ikon, pemutar audio, pembaruan PWA, dan penyimpanan
+          lokal perangkat Anda.
         </p>
       </div>
 
       {/* Site Banner, Icon & Branding Summary */}
-      <section className="rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] p-6 space-y-4">
+      <section className="py-6 border-b border-white/[0.07] space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <ImageIcon size={19} className="text-violet-400" />
+            <ImageIcon size={18} className="text-violet-400" />
             <div>
-              <h2 className="font-display text-lg font-semibold text-white">
-                Pengaturan Banner, Ikon &amp; Identitas Situs
+              <h2 className="font-display text-base font-semibold text-white">
+                Banner, Ikon &amp; Identitas Situs
               </h2>
               <p className="text-xs text-zinc-400">
                 Dikelola oleh Administrator untuk tampilan beranda dan identitas aplikasi publik.
@@ -164,18 +166,18 @@ export const PengaturanPage: React.FC<PengaturanPageProps> = ({onOpenBrandingSet
             <button
               type="button"
               onClick={onOpenBrandingSettings}
-              className="inline-flex items-center gap-2 rounded-xl border border-violet-500/40 bg-violet-600/20 px-4 py-2 text-xs font-semibold text-violet-200 hover:bg-violet-600/30 whitespace-nowrap shrink-0 self-start sm:self-auto cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-lg border border-white/[0.12] bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-zinc-200 hover:bg-white/[0.08] whitespace-nowrap shrink-0 self-start sm:self-auto cursor-pointer"
             >
               <span>
                 {isFirebaseAdmin
-                  ? 'Kelola Banner, Ikon & Lainnya'
+                  ? 'Kelola Banner & Ikon'
                   : 'Masuk Admin untuk Mengubah'}
               </span>
             </button>
           )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center rounded-xl border border-white/[0.06] bg-[#09090B] p-4">
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center rounded-xl border border-white/[0.07] bg-[var(--bg-surface)] p-4">
           <div className="sm:col-span-5 relative h-24 overflow-hidden rounded-lg border border-white/10">
             <ArtworkImage
               src={siteBranding.bannerUrl}
@@ -203,10 +205,10 @@ export const PengaturanPage: React.FC<PengaturanPageProps> = ({onOpenBrandingSet
       </section>
 
       {/* Theme Selection */}
-      <section className="rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] p-6 space-y-4">
+      <section className="py-6 border-b border-white/[0.07] space-y-4">
         <div className="flex items-center gap-2.5">
-          <Palette size={19} className="text-violet-400" />
-          <h2 className="font-display text-lg font-semibold text-white">Tema Tampilan</h2>
+          <Palette size={18} className="text-violet-400" />
+          <h2 className="font-display text-base font-semibold text-white">Tema Tampilan</h2>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
@@ -220,10 +222,10 @@ export const PengaturanPage: React.FC<PengaturanPageProps> = ({onOpenBrandingSet
                 className={`flex flex-col items-start rounded-xl border p-4 text-left transition-colors cursor-pointer ${
                   active
                     ? 'border-violet-500 bg-violet-500/10'
-                    : 'border-white/[0.08] bg-[#09090B] hover:border-white/20'
+                    : 'border-white/[0.08] bg-[var(--bg-surface)] hover:border-white/20'
                 }`}
               >
-                <div className={`h-6 w-full rounded-md bg-gradient-to-r ${t.swatch}`} />
+                <div className={`h-5 w-full rounded-md bg-gradient-to-r ${t.swatch}`} />
                 <p className="mt-3 text-sm font-semibold text-white">{t.name}</p>
                 <p className="mt-1 text-xs text-zinc-400 leading-relaxed">{t.desc}</p>
               </button>
@@ -233,10 +235,10 @@ export const PengaturanPage: React.FC<PengaturanPageProps> = ({onOpenBrandingSet
       </section>
 
       {/* Audio & Keyboard Settings */}
-      <section className="rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] p-6 space-y-5">
+      <section className="py-6 border-b border-white/[0.07] space-y-5">
         <div className="flex items-center gap-2.5">
-          <Sliders size={19} className="text-blue-400" />
-          <h2 className="font-display text-lg font-semibold text-white">Pemutar &amp; Kontrol</h2>
+          <Sliders size={18} className="text-violet-400" />
+          <h2 className="font-display text-base font-semibold text-white">Pemutar &amp; Kontrol</h2>
         </div>
 
         <div className="space-y-4">
@@ -312,27 +314,26 @@ export const PengaturanPage: React.FC<PengaturanPageProps> = ({onOpenBrandingSet
       </section>
 
       {/* PWA Install & Auto-Update */}
-      <section className="rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] p-6 space-y-4">
+      <section className="py-6 border-b border-white/[0.07] space-y-4">
         <div className="flex items-center gap-2.5">
-          <Smartphone size={19} className="text-violet-400" />
-          <h2 className="font-display text-lg font-semibold text-white">
-            Aplikasi Web Progresif (PWA) &amp; Pembaruan Otomatis
+          <Smartphone size={18} className="text-violet-400" />
+          <h2 className="font-display text-base font-semibold text-white">
+            Aplikasi Web Progresif (PWA) &amp; Pembaruan
           </h2>
         </div>
         <p className="text-xs text-zinc-400 leading-relaxed">
           Pasang LIMPO&apos;S MUSIC PLAYER ke layar utama ponsel atau desktop Anda. Aplikasi
-          secara otomatis memeriksa pembaruan tampilan, menyinkronkan katalog lagu dan banner secara
-          real-time, serta membersihkan cache versi lama agar seluruh perangkat terpasang selalu
-          seragam.
+          otomatis memeriksa pembaruan tampilan serta menyinkronkan katalog lagu dan banner secara
+          real-time.
         </p>
 
         <div>
           <PWAInstallButton variant="settings" />
         </div>
 
-        <div className="rounded-xl border border-white/[0.07] bg-[#09090B] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="rounded-xl border border-white/[0.07] bg-[var(--bg-surface)] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1 min-w-0">
-            <div className="flex items-center gap-2 text-xs font-semibold text-emerald-400">
+            <div className="flex items-center gap-2 text-xs font-medium text-emerald-400">
               <CheckCircle2 size={14} />
               <span>Pembaruan Otomatis &amp; Sinkronisasi Langsung Aktif</span>
             </div>
@@ -353,7 +354,7 @@ export const PengaturanPage: React.FC<PengaturanPageProps> = ({onOpenBrandingSet
               <button
                 type="button"
                 onClick={() => void applyAppUpdate()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-emerald-500 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <RefreshCw size={14} />
                 <span>Terapkan Pembaruan</span>
@@ -362,23 +363,36 @@ export const PengaturanPage: React.FC<PengaturanPageProps> = ({onOpenBrandingSet
             <button
               type="button"
               disabled={pwaUpdate.checking}
-              onClick={() => void checkForAppUpdate()}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-violet-500/40 bg-violet-600/15 px-4 py-2 text-xs font-semibold text-violet-200 hover:bg-violet-600/25 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+              onClick={async () => {
+                const [result] = await Promise.all([
+                  checkForAppUpdate(),
+                  reloadCatalog(),
+                ]);
+                showToast(result.message);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 px-3.5 py-2 text-xs font-medium text-white disabled:opacity-50 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
             >
               <RefreshCw size={14} className={pwaUpdate.checking ? 'animate-spin' : ''} />
-              <span>{pwaUpdate.checking ? 'Memeriksa...' : 'Periksa Pembaruan'}</span>
+              <span>{pwaUpdate.checking ? 'Memeriksa...' : 'Perbarui Aplikasi'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => forceReloadApp()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.03] px-3.5 py-2 text-xs font-medium text-zinc-200 hover:bg-white/[0.07] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+            >
+              <span>Muat Ulang Paksa</span>
             </button>
           </div>
         </div>
       </section>
 
       {/* Local Storage & IndexedDB Management */}
-      <section className="rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] p-6 space-y-5">
+      <section className="py-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <HardDrive size={19} className="text-blue-400" />
-            <h2 className="font-display text-lg font-semibold text-white">
-              Kapasitas Penyimpanan Lokal (IndexedDB)
+            <HardDrive size={18} className="text-violet-400" />
+            <h2 className="font-display text-base font-semibold text-white">
+              Penyimpanan Lokal (IndexedDB)
             </h2>
           </div>
 
@@ -386,7 +400,7 @@ export const PengaturanPage: React.FC<PengaturanPageProps> = ({onOpenBrandingSet
             <button
               type="button"
               onClick={() => void handleEnablePersistentStorage()}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-violet-500/40 bg-violet-600/15 px-3.5 py-2 text-xs font-semibold text-violet-300 hover:bg-violet-600/25 cursor-pointer self-start sm:self-auto"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.12] bg-white/[0.03] px-3.5 py-2 text-xs font-medium text-zinc-200 hover:bg-white/[0.07] cursor-pointer self-start sm:self-auto"
             >
               <ShieldCheck size={14} />
               <span>Aktifkan Penyimpanan Persisten</span>
@@ -395,39 +409,39 @@ export const PengaturanPage: React.FC<PengaturanPageProps> = ({onOpenBrandingSet
           {storageInfo.persisted === true && (
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-400">
               <ShieldCheck size={14} />
-              <span>Mode Persisten Aktif (Anti-Hapus Otomatis)</span>
+              <span>Mode Persisten Aktif</span>
             </span>
           )}
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
-          <div className="rounded-xl border border-white/[0.06] bg-[#09090B] p-3">
-            <p className="text-zinc-400">Playlist Lokal</p>
-            <p className="mt-1 font-display text-lg font-bold text-white font-mono-tabular">
+        <div className="grid grid-cols-2 sm:grid-cols-5 border-y border-white/[0.06] divide-y sm:divide-y-0 sm:divide-x divide-white/[0.06] text-xs">
+          <div className="py-3 sm:px-3 first:sm:pl-0">
+            <p className="text-zinc-500">Playlist Lokal</p>
+            <p className="mt-1 font-display text-lg font-semibold text-white font-mono-tabular">
               {playlists.length}
             </p>
           </div>
-          <div className="rounded-xl border border-white/[0.06] bg-[#09090B] p-3">
-            <p className="text-zinc-400">Lagu Favorit</p>
-            <p className="mt-1 font-display text-lg font-bold text-white font-mono-tabular">
+          <div className="py-3 sm:px-3">
+            <p className="text-zinc-500">Lagu Favorit</p>
+            <p className="mt-1 font-display text-lg font-semibold text-white font-mono-tabular">
               {favoriteIds.size}
             </p>
           </div>
-          <div className="rounded-xl border border-white/[0.06] bg-[#09090B] p-3">
-            <p className="text-zinc-400">Riwayat (Maks 500)</p>
-            <p className="mt-1 font-display text-lg font-bold text-white font-mono-tabular">
+          <div className="py-3 sm:px-3">
+            <p className="text-zinc-500">Riwayat</p>
+            <p className="mt-1 font-display text-lg font-semibold text-white font-mono-tabular">
               {history.length}
             </p>
           </div>
-          <div className="rounded-xl border border-white/[0.06] bg-[#09090B] p-3">
-            <p className="text-zinc-400">Ruang Terpakai</p>
-            <p className="mt-1 font-display text-sm font-bold text-white font-mono-tabular">
+          <div className="py-3 sm:px-3">
+            <p className="text-zinc-500">Terpakai</p>
+            <p className="mt-1 font-display text-sm font-semibold text-white font-mono-tabular">
               {formatBytes(storageInfo.usageBytes)}
             </p>
           </div>
-          <div className="rounded-xl border border-white/[0.06] bg-[#09090B] p-3 col-span-2 sm:col-span-1">
-            <p className="text-zinc-400">Total Kuota Gratis</p>
-            <p className="mt-1 font-display text-sm font-bold text-violet-300 font-mono-tabular">
+          <div className="py-3 sm:px-3 col-span-2 sm:col-span-1">
+            <p className="text-zinc-500">Kuota</p>
+            <p className="mt-1 font-display text-sm font-semibold text-violet-300 font-mono-tabular">
               {formatBytes(storageInfo.quotaBytes)}
             </p>
           </div>
@@ -435,28 +449,27 @@ export const PengaturanPage: React.FC<PengaturanPageProps> = ({onOpenBrandingSet
 
         {storageInfo.quotaBytes !== null && (
           <div className="space-y-1.5">
-            <div className="h-2 w-full overflow-hidden rounded-full bg-white/[0.06]">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-violet-500 to-blue-500"
+                className="h-full rounded-full bg-violet-500"
                 style={{width: `${Math.max(1, usagePercent)}%`}}
               />
             </div>
             <p className="text-[11px] text-zinc-500 font-mono-tabular">
-              Kuota penyimpanan peramban dialokasikan otomatis sesuai ruang bebas perangkat Anda
-              dengan biaya Rp0.
+              Kuota penyimpanan peramban dialokasikan otomatis sesuai ruang bebas perangkat Anda.
             </p>
           </div>
         )}
 
         {/* Export / Import Backup JSON */}
-        <div className="flex flex-wrap items-center gap-3 border-t border-white/[0.06] pt-4">
+        <div className="flex flex-wrap items-center gap-2.5 pt-2">
           <button
             type="button"
             onClick={() => void handleExportBackup()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-4 py-2 text-xs font-medium text-zinc-200 hover:bg-white/[0.08] cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.03] px-3.5 py-2 text-xs font-medium text-zinc-200 hover:bg-white/[0.07] cursor-pointer"
           >
             <Download size={14} />
-            <span>Ekspor Cadangan (JSON)</span>
+            <span>Ekspor Cadangan</span>
           </button>
 
           <input
@@ -469,17 +482,17 @@ export const PengaturanPage: React.FC<PengaturanPageProps> = ({onOpenBrandingSet
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-4 py-2 text-xs font-medium text-zinc-200 hover:bg-white/[0.08] cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.03] px-3.5 py-2 text-xs font-medium text-zinc-200 hover:bg-white/[0.07] cursor-pointer"
           >
             <Upload size={14} />
-            <span>Impor Cadangan (JSON)</span>
+            <span>Impor Cadangan</span>
           </button>
 
           <button
             type="button"
             onClick={() => void clearHistoryList()}
             disabled={history.length === 0}
-            className="rounded-xl border border-white/12 px-4 py-2 text-xs font-medium text-zinc-200 hover:bg-white/[0.06] disabled:opacity-40 cursor-pointer"
+            className="rounded-lg border border-white/[0.1] px-3.5 py-2 text-xs font-medium text-zinc-200 hover:bg-white/[0.06] disabled:opacity-40 cursor-pointer"
           >
             Bersihkan Riwayat
           </button>
@@ -511,16 +524,16 @@ export const PengaturanPage: React.FC<PengaturanPageProps> = ({onOpenBrandingSet
             <button
               type="button"
               onClick={() => setConfirmReset(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/30 px-4 py-2 text-xs font-medium text-rose-300 hover:bg-rose-500/10 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/30 px-3.5 py-2 text-xs font-medium text-rose-300 hover:bg-rose-500/10 cursor-pointer"
             >
               <RotateCcw size={13} />
-              <span>Reset Semua Data Lokal</span>
+              <span>Reset Data Lokal</span>
             </button>
           )}
         </div>
       </section>
 
-      <p className="text-xs text-zinc-500 font-mono-tabular">
+      <p className="pt-4 text-xs text-zinc-500 font-mono-tabular">
         {siteBranding.siteName} · Versi {APP_VERSION} · {siteBranding.footerNote}
       </p>
     </div>

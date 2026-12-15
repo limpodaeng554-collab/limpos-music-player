@@ -62,15 +62,15 @@ export const ArtisPage: React.FC<ArtisPageProps> = ({
           <span>Kembali ke Daftar Artis</span>
         </button>
 
-        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-6 rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] p-6">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-6 pb-6 border-b border-white/[0.07]">
           <ArtworkImage
             src={activeArtist.cover}
             alt={activeArtist.name}
-            className="h-32 w-32 shrink-0 rounded-full border border-white/10"
+            className="h-28 w-28 sm:h-32 sm:w-32 shrink-0 rounded-full border border-white/10"
             iconSize={40}
           />
           <div className="min-w-0 flex-1">
-            <p className="text-xs font-medium text-blue-400">Profil Artis</p>
+            <p className="text-xs font-medium text-violet-400">Profil Artis</p>
             <h1 className="mt-1 font-display text-2xl sm:text-3xl font-bold text-white">
               {activeArtist.name}
             </h1>
@@ -83,7 +83,7 @@ export const ArtisPage: React.FC<ArtisPageProps> = ({
             <button
               type="button"
               onClick={() => playTrack(activeArtist.tracks[0], activeArtist.tracks)}
-              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-blue-600 px-5 py-2.5 text-xs font-semibold text-white hover:opacity-95 cursor-pointer"
+              className="mt-4 inline-flex items-center gap-2 rounded-lg bg-violet-600 hover:bg-violet-500 px-5 py-2.5 text-xs font-medium text-white transition-colors cursor-pointer"
             >
               <Play size={14} fill="currentColor" />
               <span>Putar Semua Lagu Artis</span>
@@ -91,7 +91,7 @@ export const ArtisPage: React.FC<ArtisPageProps> = ({
           </div>
         </div>
 
-        <div className="rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] p-2 sm:p-3 space-y-0.5">
+        <div className="divide-y divide-white/[0.05]">
           {activeArtist.tracks.map((track, idx) => (
             <TrackRow
               key={track.id}
@@ -117,31 +117,31 @@ export const ArtisPage: React.FC<ArtisPageProps> = ({
       </div>
 
       {artists.length === 0 ? (
-        <div className="rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] px-6 py-12 text-center text-sm text-zinc-400">
+        <div className="border-t border-white/[0.07] py-12 text-center text-sm text-zinc-400">
           Belum ada artis di katalog. Daftar artis akan muncul setelah lagu diunggah.
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-5">
           {artists.map((artist) => (
             <button
               key={artist.name}
               type="button"
               onClick={() => onSelectArtist(artist.name)}
-              className="group flex flex-col items-center rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] p-5 text-center hover:border-blue-500/40 transition-colors cursor-pointer"
+              className="group flex flex-col items-center rounded-xl p-4 text-center hover:bg-white/[0.03] transition-colors cursor-pointer"
             >
               <ArtworkImage
                 src={artist.cover}
                 alt={artist.name}
-                className="h-28 w-28 rounded-full border border-white/10 transition-transform duration-300 group-hover:scale-[1.04]"
+                className="h-28 w-28 rounded-full border border-white/[0.08] transition-transform duration-300 group-hover:scale-[1.04]"
                 iconSize={32}
               />
-              <p className="mt-4 w-full truncate font-display text-base font-semibold text-white">
+              <p className="mt-3.5 w-full truncate font-display text-base font-semibold text-white">
                 {artist.name}
               </p>
-              <p className="mt-1 w-full truncate text-xs text-zinc-400">
+              <p className="mt-0.5 w-full truncate text-xs text-zinc-400">
                 {Array.from(artist.genres).join(' / ')}
               </p>
-              <p className="mt-1 text-[11px] text-zinc-500 font-mono-tabular">
+              <p className="mt-0.5 text-[11px] text-zinc-500 font-mono-tabular">
                 {artist.tracks.length} lagu · {artist.albums.size} album
               </p>
             </button>

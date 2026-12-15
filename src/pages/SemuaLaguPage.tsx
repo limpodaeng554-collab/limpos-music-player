@@ -6,7 +6,7 @@ import {Track} from '../types/music';
 import {formatDuration} from '../utils/catalog';
 import {TrackRow} from '../components/TrackRow';
 
-type SortKey = 'default' | 'title' | 'artist' | 'album' | 'duration';
+type SortKey = 'default' | 'popular' | 'title' | 'artist' | 'album' | 'duration';
 
 interface SemuaLaguPageProps {
   onSelectArtist: (artist: string) => void;
@@ -31,6 +31,9 @@ export const SemuaLaguPage: React.FC<SemuaLaguPageProps> = ({
   const sortedTracks = useMemo(() => {
     const base =
       filterGenre === 'Semua' ? [...tracks] : tracks.filter((t) => t.genre === filterGenre);
+    if (sortBy === 'popular') {
+      return base.sort((a, b) => (b.playCount ?? 0) - (a.playCount ?? 0));
+    }
     if (sortBy === 'title') {
       return base.sort((a, b) => a.title.localeCompare(b.title, 'id'));
     }
@@ -66,7 +69,7 @@ export const SemuaLaguPage: React.FC<SemuaLaguPageProps> = ({
             type="button"
             disabled={sortedTracks.length === 0}
             onClick={() => playTrack(sortedTracks[0], sortedTracks)}
-            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-blue-600 px-4 py-2.5 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-40 cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-lg bg-violet-600 hover:bg-violet-500 px-4 py-2 min-h-[38px] text-xs font-medium text-white disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Play size={14} fill="currentColor" />
             <span>Putar Semua</span>
@@ -78,7 +81,7 @@ export const SemuaLaguPage: React.FC<SemuaLaguPageProps> = ({
               const shuffled = [...sortedTracks].sort(() => Math.random() - 0.5);
               playTrack(shuffled[0], shuffled);
             }}
-            className="inline-flex items-center gap-2 rounded-xl border border-white/12 bg-[var(--bg-surface)] px-4 py-2.5 text-xs font-medium text-zinc-200 hover:bg-white/[0.06] disabled:opacity-40 cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-lg border border-white/[0.1] bg-white/[0.03] px-4 py-2 min-h-[38px] text-xs font-medium text-zinc-200 hover:bg-white/[0.07] disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Shuffle size={14} />
             <span>Putar Acak</span>
@@ -86,18 +89,18 @@ export const SemuaLaguPage: React.FC<SemuaLaguPageProps> = ({
         </div>
       </div>
 
-      {/* Controls Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[var(--bg-surface)] p-3">
+      {/* Hairline Controls Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-y border-white/[0.07] py-3">
         <div className="flex flex-wrap items-center gap-1.5">
           {genres.map((g) => (
             <button
               key={g}
               type="button"
               onClick={() => setFilterGenre(g)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 filterGenre === g
-                  ? 'bg-violet-600 text-white'
-                  : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-200'
+                  ? 'bg-white/[0.1] text-white'
+                  : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200'
               }`}
             >
               {g}
@@ -106,7 +109,7 @@ export const SemuaLaguPage: React.FC<SemuaLaguPageProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
-          <ArrowUpDown size={14} className="text-zinc-400" />
+          <ArrowUpDown size={14} className="text-zinc-500" />
           <label htmlFor="sort-songs" className="text-xs text-zinc-400">
             Urutkan:
           </label>
@@ -114,9 +117,10 @@ export const SemuaLaguPage: React.FC<SemuaLaguPageProps> = ({
             id="sort-songs"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as SortKey)}
-            className="rounded-lg border border-white/10 bg-[#09090B] px-2.5 py-1.5 text-xs text-zinc-200 focus:border-violet-500 focus:outline-none"
+            className="rounded-lg border border-white/[0.1] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-xs text-zinc-200 focus:border-violet-500 focus:outline-none"
           >
             <option value="default">Urutan Katalog</option>
+            <option value="popular">Paling Sering Diputar</option>
             <option value="title">Judul (A-Z)</option>
             <option value="artist">Artis (A-Z)</option>
             <option value="album">Album (A-Z)</option>
@@ -125,13 +129,13 @@ export const SemuaLaguPage: React.FC<SemuaLaguPageProps> = ({
         </div>
       </div>
 
-      <div className="rounded-2xl border border-white/[0.08] bg-[var(--bg-surface)] p-2 sm:p-3 space-y-0.5">
-        {sortedTracks.length === 0 ? (
-          <div className="px-4 py-12 text-center text-sm text-zinc-400">
-            Belum ada lagu di katalog. Silakan unggah lagu melalui menu Login Admin.
-          </div>
-        ) : (
-          sortedTracks.map((track, idx) => (
+      {sortedTracks.length === 0 ? (
+        <div className="py-14 text-center text-sm text-zinc-400">
+          Belum ada lagu di katalog. Silakan unggah lagu melalui menu Login Admin.
+        </div>
+      ) : (
+        <div className="divide-y divide-white/[0.05]">
+          {sortedTracks.map((track, idx) => (
             <TrackRow
               key={track.id}
               track={track}
@@ -141,9 +145,9 @@ export const SemuaLaguPage: React.FC<SemuaLaguPageProps> = ({
               onNavigateArtist={onSelectArtist}
               onNavigateAlbum={onSelectAlbum}
             />
-          ))
-        )}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 };

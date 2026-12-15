@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import {useLibrary} from '../context/LibraryContext';
 import {usePlayer} from '../context/PlayerContext';
-import {formatDuration} from '../utils/catalog';
+import {formatDuration, formatPlayCount} from '../utils/catalog';
 import {ArtworkImage} from './ArtworkImage';
 
 interface PlayerBarProps {
@@ -58,8 +58,15 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
     retryCurrentTrack,
     clearAudioError,
   } = usePlayer();
-  const {favoriteIds, toggleFavoriteTrack, openShareTrack} = useLibrary();
+  const {favoriteIds, firestoreTrackIds, trackMap, toggleFavoriteTrack, openShareTrack} =
+    useLibrary();
   const [mobileExpanded, setMobileExpanded] = useState(false);
+
+  const liveCurrentTrack = currentTrack
+    ? trackMap.get(currentTrack.id) || currentTrack
+    : null;
+  const isCurrentUploaded = currentTrack ? firestoreTrackIds.has(currentTrack.id) : false;
+  const currentPlayCount = liveCurrentTrack?.playCount ?? 0;
 
   const isLiked = currentTrack ? favoriteIds.has(currentTrack.id) : false;
   const effectiveDuration = duration > 0 ? duration : currentTrack?.duration || 0;
@@ -160,6 +167,15 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
                 </h2>
                 <p className="mt-1 text-sm text-zinc-400 truncate">
                   {currentTrack.artist} · {currentTrack.genre}
+                  {isCurrentUploaded && (
+                    <>
+                      {' '}
+                      ·{' '}
+                      <span className="font-mono-tabular text-violet-300">
+                        {formatPlayCount(currentPlayCount)}
+                      </span>
+                    </>
+                  )}
                 </p>
               </div>
               <div className="flex items-center gap-1 shrink-0">
@@ -225,7 +241,7 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
               <button
                 type="button"
                 onClick={togglePlay}
-                className="h-16 w-16 flex items-center justify-center rounded-full bg-gradient-to-br from-violet-600 to-blue-600 text-white shadow-lg shadow-violet-600/30 cursor-pointer"
+                className="h-16 w-16 flex items-center justify-center rounded-full bg-white text-zinc-950 shadow-lg hover:bg-zinc-200 transition-colors cursor-pointer"
                 aria-label={isPlaying ? 'Jeda' : 'Putar'}
               >
                 {isBuffering ? (
@@ -284,12 +300,12 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
       {/* Docked Player Bar */}
       <footer
         aria-label="Pemutar Audio"
-        className="fixed bottom-[56px] lg:bottom-0 left-0 right-0 z-30 border-t border-white/[0.08] bg-[#0B0B10]/95 backdrop-blur-xl"
+        className="fixed bottom-[56px] lg:bottom-0 left-0 right-0 z-30 border-t border-white/[0.08] bg-[var(--bg-canvas)]/95 backdrop-blur-xl"
       >
         {/* Top slim progress indicator on mobile */}
         <div className="h-[2px] w-full bg-white/[0.06] lg:hidden">
           <div
-            className="h-full bg-gradient-to-r from-violet-500 to-blue-500 transition-[width] duration-150"
+            className="h-full bg-violet-500 transition-[width] duration-150"
             style={{width: `${progressPercent}%`}}
           />
         </div>
@@ -400,6 +416,11 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
                     className="block max-w-full truncate text-left text-xs text-zinc-400 hover:text-zinc-200 hover:underline cursor-pointer"
                   >
                     {currentTrack.artist}
+                    {isCurrentUploaded && (
+                      <span className="ml-1.5 font-mono-tabular text-zinc-500">
+                        · {formatPlayCount(currentPlayCount)}
+                      </span>
+                    )}
                   </button>
                 </div>
                 <button
@@ -465,16 +486,16 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
                 type="button"
                 onClick={togglePlay}
                 disabled={!currentTrack}
-                className="h-10 w-10 flex items-center justify-center rounded-full bg-gradient-to-br from-violet-600 to-blue-600 text-white shadow-md shadow-violet-600/25 hover:opacity-95 disabled:opacity-35 transition-all cursor-pointer"
+                className="h-9 w-9 flex items-center justify-center rounded-full bg-white text-zinc-950 hover:bg-zinc-200 disabled:opacity-35 transition-colors cursor-pointer"
                 aria-label={isPlaying ? 'Jeda (Spasi)' : 'Putar (Spasi)'}
                 title={isPlaying ? 'Jeda (Spasi)' : 'Putar (Spasi)'}
               >
                 {isBuffering ? (
-                  <Loader2 size={18} className="animate-spin" />
+                  <Loader2 size={17} className="animate-spin" />
                 ) : isPlaying ? (
-                  <Pause size={18} fill="currentColor" />
+                  <Pause size={17} fill="currentColor" />
                 ) : (
-                  <Play size={18} fill="currentColor" className="ml-0.5" />
+                  <Play size={17} fill="currentColor" className="ml-0.5" />
                 )}
               </button>
 

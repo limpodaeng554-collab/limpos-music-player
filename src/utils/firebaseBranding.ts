@@ -34,10 +34,10 @@ export const DEFAULT_SITE_BRANDING: SiteBranding = {
   id: BRANDING_DOC_ID,
   siteName: "LIMPO'S MUSIC PLAYER",
   libraryName: "LIMPO'S MUSIC LIBRARY",
-  heroKicker: 'Perpustakaan Musik Bersama · Edisi Gratis Rp0',
+  heroKicker: "Perpustakaan Musik LIMPO'S",
   heroTitle: 'Dengarkan Koleksi Musik Terkurasi Tanpa Batas dan Tanpa Iklan',
   heroSubtitle:
-    'Akses katalog musik bersama secara daring langsung dari peramban. Susun playlist pribadi, tandai lagu favorit, dan atur antrean pemutaran yang tersimpan aman di perangkat Anda.',
+    "Akses katalog musik LIMPO'S secara daring langsung dari peramban. Susun playlist pribadi, tandai lagu favorit, dan atur antrean pemutaran yang tersimpan aman di perangkat Anda.",
   bannerUrl: 'covers/hero-studio.jpg',
   accentTheme: 'obsidian-violet',
   showFeaturedSection: true,
@@ -80,7 +80,9 @@ function parseSiteBrandingSnapshot(
         ? d.libraryName.trim()
         : DEFAULT_SITE_BRANDING.libraryName,
     heroKicker:
-      typeof d.heroKicker === 'string' && d.heroKicker.trim()
+      typeof d.heroKicker === 'string' &&
+      d.heroKicker.trim() &&
+      d.heroKicker.trim() !== 'Perpustakaan Musik Bersama · Edisi Gratis Rp0'
         ? d.heroKicker.trim()
         : DEFAULT_SITE_BRANDING.heroKicker,
     heroTitle:
@@ -88,7 +90,10 @@ function parseSiteBrandingSnapshot(
         ? d.heroTitle.trim()
         : DEFAULT_SITE_BRANDING.heroTitle,
     heroSubtitle:
-      typeof d.heroSubtitle === 'string' && d.heroSubtitle.trim()
+      typeof d.heroSubtitle === 'string' &&
+      d.heroSubtitle.trim() &&
+      d.heroSubtitle.trim() !==
+        'Akses katalog musik bersama secara daring langsung dari peramban. Susun playlist pribadi, tandai lagu favorit, dan atur antrean pemutaran yang tersimpan aman di perangkat Anda.'
         ? d.heroSubtitle.trim()
         : DEFAULT_SITE_BRANDING.heroSubtitle,
     bannerUrl:

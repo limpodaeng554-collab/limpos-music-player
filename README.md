@@ -87,3 +87,13 @@ Pengelolaan koleksi musik dilakukan langsung melalui repositori GitHub agar teta
   2. **Internet Archive (`archive.org`)**: Untuk karya original atau berizin distribusi publik bebas, unggah ke Internet Archive (**kapasitas tidak terbatas**, gratis permanen Rp0) dan gunakan URL `https://archive.org/download/<identifier>/<file>.mp3`.
   3. **Multi-Repo GitHub Pages**: Buat repositori publik tambahan (mis. `limpo-audio-vol-2`, **+1 GB gratis per repo**), aktifkan GitHub Pages, lalu tautkan URL MP3 ke `public/music.json`.
 - Untuk penyimpanan lokal pengunjung, aplikasi menggunakan **IndexedDB** dengan dukungan **Persistent Storage API** (kuota mengikuti ruang bebas perangkat, hingga beberapa GB) serta fitur **Ekspor & Impor Cadangan JSON** di menu Pengaturan.
+
+---
+
+## Preview Tautan Media Sosial (Share Lagu Rp0 dengan Cloudflare Workers)
+
+Karena GitHub Pages bersifat statis dan crawler WhatsApp / Facebook / Telegram tidak menjalankan JavaScript frontend, proyek ini menyediakan **Cloudflare Worker Free** di folder `cloudflare-worker/` untuk menyajikan metadata Open Graph dinamis (`og:title`, `og:description`, `og:image`, `og:type`, `og:url`) langsung dari Firestore + Cloudinary cover album, lalu mengarahkan pengguna ke:
+`https://limpodaeng554-collab.github.io/limpos-music-player/?lagu=<id>`
+
+Lihat panduan lengkap deploy dan pengujian crawler di [`cloudflare-worker/README.md`](./cloudflare-worker/README.md).
+

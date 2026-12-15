@@ -29,7 +29,12 @@ import {useAdminAuth} from '../context/AdminAuthContext';
 import {useLibrary} from '../context/LibraryContext';
 import {BOOTSTRAP_ADMIN_EMAIL} from '../firebase';
 import {SiteBranding, ThemePreset, Track} from '../types/music';
-import {formatDuration, isSafeAssetUrl, resolveAssetUrl} from '../utils/catalog';
+import {
+  formatDuration,
+  formatPlayCount,
+  isSafeAssetUrl,
+  resolveAssetUrl,
+} from '../utils/catalog';
 import {
   DEFAULT_SITE_BRANDING,
   resetSiteBranding,
@@ -2249,7 +2254,17 @@ export const AdminGuidePage: React.FC<AdminGuidePageProps> = ({initialTab}) => {
                           </p>
                           <p className="text-zinc-400 truncate">
                             {t.artist} · {t.album} ·{' '}
-                            <span className="font-mono-tabular">{formatDuration(t.duration)}</span> ·{' '}
+                            <span className="font-mono-tabular">{formatDuration(t.duration)}</span>
+                            {isInFirestore && (
+                              <>
+                                {' '}
+                                ·{' '}
+                                <span className="font-mono-tabular text-emerald-300 font-medium">
+                                  {formatPlayCount(t.playCount ?? 0)}
+                                </span>
+                              </>
+                            )}{' '}
+                            ·{' '}
                             <span className={isInFirestore ? 'text-violet-300' : 'text-zinc-500'}>
                               {isInFirestore
                                 ? t.audioPublicId

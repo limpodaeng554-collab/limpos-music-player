@@ -74,7 +74,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'id', 'title', 'artist', 'album', 'genre', 'duration',
           'cover', 'audioUrl', 'audioPublicId', 'coverPublicId',
-          'year', 'featured', 'license',
+          'year', 'featured', 'license', 'playCount',
           'visibility', 'createdByUid', 'createdAt', 'updatedAt'
         ]) &&
         data.id is string &&
@@ -92,6 +92,7 @@ service cloud.firestore {
         (!('year' in data) || (data.year is number && data.year >= 1900 && data.year <= 2100)) &&
         data.featured is bool &&
         (!('license' in data) || (data.license is string && data.license.size() >= 1 && data.license.size() <= 200)) &&
+        (!('playCount' in data) || (data.playCount is int && data.playCount >= 0 && data.playCount <= 1000000000)) &&
         data.visibility == 'public' &&
         data.createdByUid is string &&
         isValidId(data.createdByUid) &&
@@ -157,25 +158,36 @@ service cloud.firestore {
       allow create: if isVerifiedUser() &&
         isValidId(trackId) &&
         isValidCatalogTrack(incoming(), trackId) &&
+        (!('playCount' in incoming()) || incoming().playCount == 0) &&
         incoming().createdByUid == request.auth.uid &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
         isAdmin();
 
-      allow update: if isVerifiedUser() &&
-        isValidId(trackId) &&
+      allow update: if isValidId(trackId) &&
         isValidCatalogTrack(incoming(), trackId) &&
         incoming().id == existing().id &&
         incoming().createdByUid == existing().createdByUid &&
         incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time &&
-        isAdmin() &&
+        existing().visibility == 'public' &&
         (
-          incoming().diff(existing()).affectedKeys().hasOnly([
-            'title', 'artist', 'album', 'genre', 'duration',
-            'cover', 'audioUrl', 'audioPublicId', 'coverPublicId',
-            'year', 'featured', 'license', 'updatedAt'
-          ])
+          (
+            isVerifiedUser() &&
+            incoming().updatedAt == request.time &&
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'artist', 'album', 'genre', 'duration',
+              'cover', 'audioUrl', 'audioPublicId', 'coverPublicId',
+              'year', 'featured', 'license', 'updatedAt'
+            ])
+          ) ||
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['playCount']) &&
+            (
+              (!('playCount' in existing()) && incoming().playCount == 1) ||
+              ('playCount' in existing() && existing().playCount is int && incoming().playCount == existing().playCount + 1)
+            )
+          )
         );
 
       allow delete: if isVerifiedUser() && isValidId(trackId) && isAdmin();
