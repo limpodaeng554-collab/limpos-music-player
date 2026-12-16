@@ -72,6 +72,10 @@ export const PlayerProvider: React.FC<{
   repeatModeRef.current = repeatMode;
   const autoPlayNextRef = useRef(settings.autoPlayNext);
   autoPlayNextRef.current = settings.autoPlayNext;
+  const volumeRef = useRef(volume);
+  volumeRef.current = volume;
+  const isMutedRef = useRef(isMuted);
+  isMutedRef.current = isMuted;
   const cuedUnplayedTrackIdRef = useRef<string | null>(null);
 
   const currentTrack =
@@ -79,7 +83,9 @@ export const PlayerProvider: React.FC<{
 
   // Sync volume from persisted settings on initial load
   useEffect(() => {
-    setVolumeState(settings.volume);
+    if (Number.isFinite(settings.volume)) {
+      setVolumeState(Math.max(0, Math.min(1, settings.volume)));
+    }
   }, [settings.volume]);
 
   const loadAndPlayIndex = useCallback(
@@ -104,8 +110,11 @@ export const PlayerProvider: React.FC<{
 
       // Reset prior audio cleanly to guarantee no overlapping audio
       audio.pause();
+      audio.preload = 'auto';
       audio.src = resolvedUrl;
-      audio.load();
+      audio.volume = isMutedRef.current
+        ? 0
+        : Math.max(0, Math.min(1, Number.isFinite(volumeRef.current) ? volumeRef.current : 0.85));
       setIsBuffering(true);
 
       const playPromise = audio.play();
@@ -193,10 +202,18 @@ export const PlayerProvider: React.FC<{
     loadAndPlayIndex(q, prevIdx);
   }, [loadAndPlayIndex]);
 
-  // Initialize single persistent HTMLAudioElement once
+  const computeNextIndexRef = useRef(computeNextIndex);
+  computeNextIndexRef.current = computeNextIndex;
+  const loadAndPlayIndexRef = useRef(loadAndPlayIndex);
+  loadAndPlayIndexRef.current = loadAndPlayIndex;
+
+  // Initialize single persistent HTMLAudioElement truly once on mount
   useEffect(() => {
     const audio = new Audio();
     audio.preload = 'metadata';
+    audio.volume = isMutedRef.current
+      ? 0
+      : Math.max(0, Math.min(1, Number.isFinite(volumeRef.current) ? volumeRef.current : 0.85));
     audioRef.current = audio;
 
     const handleTimeUpdate = () => {
@@ -210,24 +227,35 @@ export const PlayerProvider: React.FC<{
       setIsBuffering(false);
     };
 
-    const handleWaiting = () => setIsBuffering(true);
+    const handleWaiting = () => {
+      if (!audio.paused) {
+        setIsBuffering(true);
+      }
+    };
     const handleCanPlay = () => setIsBuffering(false);
     const handlePlay = () => setIsPlaying(true);
-    const handlePause = () => setIsPlaying(false);
+    const handlePlaying = () => {
+      setIsPlaying(true);
+      setIsBuffering(false);
+    };
+    const handlePause = () => {
+      setIsPlaying(false);
+      setIsBuffering(false);
+    };
 
     const handleEnded = () => {
       if (!autoPlayNextRef.current && repeatModeRef.current !== 'one') {
         setIsPlaying(false);
         return;
       }
-      const nextIdx = computeNextIndex(true);
+      const nextIdx = computeNextIndexRef.current(true);
       if (nextIdx >= 0) {
         if (nextIdx === currentIndexRef.current && repeatModeRef.current === 'one') {
           audio.currentTime = 0;
           void audio.play().catch(() => setIsPlaying(false));
         } else {
           setCurrentIndex(nextIdx);
-          loadAndPlayIndex(queueRef.current, nextIdx);
+          loadAndPlayIndexRef.current(queueRef.current, nextIdx);
         }
       } else {
         setIsPlaying(false);
@@ -255,6 +283,7 @@ export const PlayerProvider: React.FC<{
     audio.addEventListener('waiting', handleWaiting);
     audio.addEventListener('canplay', handleCanPlay);
     audio.addEventListener('play', handlePlay);
+    audio.addEventListener('playing', handlePlaying);
     audio.addEventListener('pause', handlePause);
     audio.addEventListener('ended', handleEnded);
     audio.addEventListener('error', handleError);
@@ -268,17 +297,19 @@ export const PlayerProvider: React.FC<{
       audio.removeEventListener('waiting', handleWaiting);
       audio.removeEventListener('canplay', handleCanPlay);
       audio.removeEventListener('play', handlePlay);
+      audio.removeEventListener('playing', handlePlaying);
       audio.removeEventListener('pause', handlePause);
       audio.removeEventListener('ended', handleEnded);
       audio.removeEventListener('error', handleError);
       audioRef.current = null;
     };
-  }, [computeNextIndex, loadAndPlayIndex]);
+  }, []);
 
   // Apply volume & mute
   useEffect(() => {
     if (audioRef.current) {
-      audioRef.current.volume = isMuted ? 0 : Math.max(0, Math.min(1, volume));
+      const safeVol = Number.isFinite(volume) ? volume : 0.85;
+      audioRef.current.volume = isMuted ? 0 : Math.max(0, Math.min(1, safeVol));
     }
   }, [volume, isMuted]);
 
@@ -287,21 +318,25 @@ export const PlayerProvider: React.FC<{
     const appTitle = siteBranding.siteName || "LIMPO'S MUSIC PLAYER";
     if (currentTrack) {
       document.title = `${currentTrack.title} — ${currentTrack.artist} | ${appTitle}`;
-      if ('mediaSession' in navigator) {
-        navigator.mediaSession.metadata = new MediaMetadata({
-          title: currentTrack.title,
-          artist: currentTrack.artist,
-          album: currentTrack.album,
-          artwork: currentTrack.cover
-            ? [
-                {
-                  src: resolveAssetUrl(currentTrack.cover),
-                  sizes: '512x512',
-                  type: 'image/jpeg',
-                },
-              ]
-            : [],
-        });
+      if ('mediaSession' in navigator && typeof MediaMetadata !== 'undefined') {
+        try {
+          navigator.mediaSession.metadata = new MediaMetadata({
+            title: currentTrack.title,
+            artist: currentTrack.artist,
+            album: currentTrack.album,
+            artwork: currentTrack.cover
+              ? [
+                  {
+                    src: resolveAssetUrl(currentTrack.cover),
+                    sizes: '512x512',
+                    type: 'image/jpeg',
+                  },
+                ]
+              : [],
+          });
+        } catch {
+          // ignore MediaSession errors on unsupported platforms
+        }
       }
     } else {
       document.title = appTitle;
@@ -364,23 +399,35 @@ export const PlayerProvider: React.FC<{
     if (!currentTrack) return;
 
     if (audio.paused) {
+      if (!audio.currentSrc && !audio.src) {
+        loadAndPlayIndex(queueRef.current, currentIndexRef.current);
+        return;
+      }
       setAudioError(null);
       const trackToPlay = currentTrack;
       void audio
         .play()
         .then(() => {
+          setIsPlaying(true);
+          setIsBuffering(false);
           if (cuedUnplayedTrackIdRef.current === trackToPlay.id) {
             cuedUnplayedTrackIdRef.current = null;
             void recordTrackPlay(trackToPlay.id);
           }
         })
-        .catch(() => {
+        .catch((err: unknown) => {
+          setIsPlaying(false);
+          setIsBuffering(false);
+          if (err instanceof DOMException && err.name === 'NotAllowedError') {
+            setAudioError(`Ketuk tombol Putar untuk memulai "${trackToPlay.title}".`);
+            return;
+          }
           setAudioError(`Tidak dapat melanjutkan pemutaran "${trackToPlay.title}".`);
         });
     } else {
       audio.pause();
     }
-  }, [currentTrack, recordTrackPlay]);
+  }, [currentTrack, loadAndPlayIndex, recordTrackPlay]);
 
   const seek = useCallback((seconds: number) => {
     const audio = audioRef.current;

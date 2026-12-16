@@ -276,6 +276,8 @@ export const LibraryProvider: React.FC<{children: React.ReactNode}> = ({children
     () => new Set(firestoreTracks.map((t) => t.id)),
     [firestoreTracks],
   );
+  const firestoreTrackIdsRef = useRef(firestoreTrackIds);
+  firestoreTrackIdsRef.current = firestoreTrackIds;
 
   const trackMap = useMemo(() => {
     const map = new Map<string, Track>();
@@ -369,26 +371,23 @@ export const LibraryProvider: React.FC<{children: React.ReactNode}> = ({children
 
   const lastPlayIncrementRef = useRef<Record<string, number>>({});
 
-  const recordTrackPlay = useCallback(
-    async (trackId: string) => {
-      try {
-        const nextHistory = await recordPlayHistory(trackId);
-        setHistory(nextHistory);
-      } catch {
-        // ignore if IndexedDB unavailable
-      }
+  const recordTrackPlay = useCallback(async (trackId: string) => {
+    try {
+      const nextHistory = await recordPlayHistory(trackId);
+      setHistory(nextHistory);
+    } catch {
+      // ignore if IndexedDB unavailable
+    }
 
-      if (firestoreTrackIds.has(trackId)) {
-        const now = Date.now();
-        const prev = lastPlayIncrementRef.current[trackId] || 0;
-        if (now - prev >= 10_000) {
-          lastPlayIncrementRef.current[trackId] = now;
-          void incrementFirestoreTrackPlayCount(trackId);
-        }
+    if (firestoreTrackIdsRef.current.has(trackId)) {
+      const now = Date.now();
+      const prev = lastPlayIncrementRef.current[trackId] || 0;
+      if (now - prev >= 10_000) {
+        lastPlayIncrementRef.current[trackId] = now;
+        void incrementFirestoreTrackPlayCount(trackId);
       }
-    },
-    [firestoreTrackIds],
-  );
+    }
+  }, []);
 
   const clearHistoryList = useCallback(async () => {
     await clearPlayHistory();
