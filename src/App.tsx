@@ -26,6 +26,7 @@ import {PlayerBar} from './components/PlayerBar';
 import {PWAInstallButton} from './components/PWAInstallButton';
 import {PWAUpdateButton} from './components/PWAUpdateButton';
 import {QueueDrawer} from './components/QueueDrawer';
+import {ShareAppModal} from './components/ShareAppModal';
 import {ShareTrackModal} from './components/ShareTrackModal';
 import {AdminAuthProvider, useAdminAuth} from './context/AdminAuthContext';
 import {LibraryProvider, useLibrary} from './context/LibraryContext';
@@ -36,6 +37,7 @@ import {
   usePWAUpdate,
 } from './utils/pwaUpdater';
 import {fetchFirestoreTrackById} from './utils/firebaseCatalog';
+import {shareAppNatively} from './utils/shareApp';
 import {
   clearSharedTrackQueryParam,
   getSharedTrackIdFromUrl,
@@ -106,7 +108,17 @@ const AppShell: React.FC<{
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [playlistModalTrack, setPlaylistModalTrack] = useState<Track | null>(null);
   const [incomingSharedTrack, setIncomingSharedTrack] = useState<Track | null>(null);
+  const [shareAppOpen, setShareAppOpen] = useState(false);
   const handledShareParamRef = useRef(false);
+
+  const handleShareApp = useCallback(async () => {
+    const status = await shareAppNatively();
+    if (status === 'shared') {
+      showToast('Tautan aplikasi berhasil dibagikan.');
+    } else if (status === 'unsupported') {
+      setShareAppOpen(true);
+    }
+  }, [showToast]);
 
   useEffect(() => {
     syncAudioPlaybackState(isPlaying);
@@ -428,11 +440,11 @@ const AppShell: React.FC<{
 
         {/* Sticky Top Header */}
         <header className="sticky top-0 z-20 flex items-center justify-between gap-4 border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)]/90 backdrop-blur-md px-4 sm:px-6 lg:px-8 h-14 lg:h-16">
-          <div className="flex items-center gap-2.5 lg:hidden min-w-0">
+          <div className="flex items-center gap-2 lg:hidden min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-zinc-300 hover:bg-white/5 cursor-pointer"
+              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-zinc-300 hover:bg-white/5 cursor-pointer shrink-0"
               aria-label="Buka menu navigasi"
             >
               <Menu size={20} />
@@ -440,26 +452,48 @@ const AppShell: React.FC<{
             <button
               type="button"
               onClick={() => navigateTo('beranda')}
-              className="truncate cursor-pointer"
+              className="min-w-0 truncate cursor-pointer"
             >
               <BrandLogo compact />
             </button>
+            <button
+              type="button"
+              onClick={() => void handleShareApp()}
+              className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.03] px-2 text-xs font-medium text-zinc-200 hover:bg-white/[0.08] hover:text-white transition-colors shrink-0 cursor-pointer"
+              aria-label="Bagikan Aplikasi"
+              title="Bagikan Aplikasi"
+            >
+              <Share2 size={14} />
+              <span className="hidden sm:inline whitespace-nowrap">Bagikan</span>
+            </button>
           </div>
 
-          <div className="hidden lg:block relative w-full max-w-sm">
-            <Search
-              size={15}
-              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500"
-            />
-            <input
-              ref={searchInputRef}
-              type="search"
-              value={searchQuery}
-              onChange={(e) => handleSearchInput(e.target.value)}
-              placeholder="Cari lagu, artis, album... (/)"
-              aria-label="Pencarian musik"
-              className="w-full rounded-lg border border-white/[0.08] bg-white/[0.03] py-2 pl-9 pr-4 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-violet-500/60 focus:bg-white/[0.05] focus:outline-none transition-colors"
-            />
+          <div className="hidden lg:flex items-center gap-3 flex-1 min-w-0">
+            <button
+              type="button"
+              onClick={() => void handleShareApp()}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.03] px-3 py-1.5 min-h-[36px] text-xs font-medium text-zinc-200 hover:bg-white/[0.08] hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              aria-label="Bagikan Aplikasi"
+              title="Bagikan Aplikasi"
+            >
+              <Share2 size={14} className="text-violet-400" />
+              <span>Bagikan Aplikasi</span>
+            </button>
+            <div className="relative w-full max-w-sm min-w-0">
+              <Search
+                size={15}
+                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500"
+              />
+              <input
+                ref={searchInputRef}
+                type="search"
+                value={searchQuery}
+                onChange={(e) => handleSearchInput(e.target.value)}
+                placeholder="Cari lagu, artis, album... (/)"
+                aria-label="Pencarian musik"
+                className="w-full rounded-lg border border-white/[0.08] bg-white/[0.03] py-2 pl-9 pr-4 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-violet-500/60 focus:bg-white/[0.05] focus:outline-none transition-colors"
+              />
+            </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
@@ -610,6 +644,9 @@ const AppShell: React.FC<{
 
       {/* Share Track Modal */}
       <ShareTrackModal track={shareTargetTrack} onClose={closeShareTrack} />
+
+      {/* Share App Modal */}
+      <ShareAppModal open={shareAppOpen} onClose={() => setShareAppOpen(false)} />
 
       {/* Non-intrusive Action Toast */}
       {toast && (
